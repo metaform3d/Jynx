@@ -329,6 +329,11 @@ public final class GPUFrame {
     private let target: RenderTarget?
     /// Whether a render pass has drawn into the target yet this frame.
     public private(set) var hasContent = false
+    /// Limits the drawing of every render pass begun from now on to this rect: scissor rects
+    /// set inside a pass are cut to it too. Clears (`renderPass(clear:)`) still fill the whole
+    /// target. Layers that set `Layer.clipsToRect` are drawn with this set to their rect.
+    /// Offscreen frames don't inherit it.
+    public var clipRect: PixelRect?
 
     init(gpu: GPUContext, kind: Kind, width: Int, height: Int, target: RenderTarget? = nil) {
         self.gpu = gpu; self.kind = kind; self.width = width; self.height = height; self.target = target
@@ -364,7 +369,7 @@ public final class GPUFrame {
                 }
             }
             let pass = WebGPUDevice.beginRenderPass(encoder: encoder, view: view, clear: clearColor, depthView: depthView, clearDepth: clearDepth ?? 1)
-            body(RenderPass(kind: .webgpu(pass), width: width, height: height, hasDepth: clearDepth != nil))
+            body(begin(RenderPass(kind: .webgpu(pass), width: width, height: height, hasDepth: clearDepth != nil, clipRect: clipRect)))
             _ = pass.end!()
         case .webgl2(let device):
             if let target, clearDepth != nil, target.depthRenderbuffer == nil {
@@ -372,8 +377,14 @@ public final class GPUFrame {
             }
             let pass = device.beginRenderPass(framebuffer: target?.framebuffer, width: width, height: height,
                                               clear: clearColor, clearDepth: clearDepth)
-            body(RenderPass(kind: .webgl2(pass), width: width, height: height, hasDepth: clearDepth != nil))
+            body(begin(RenderPass(kind: .webgl2(pass), width: width, height: height, hasDepth: clearDepth != nil, clipRect: clipRect)))
         }
+    }
+
+    /// Applies the clip to a pass that just began (after its clear).
+    private func begin(_ pass: RenderPass) -> RenderPass {
+        if let clipRect { pass.setScissorRect(clipRect) }
+        return pass
     }
 }
 
@@ -389,10 +400,13 @@ public struct RenderPass {
     public let height: Int
     /// Whether the pass has a depth buffer (it was begun with `clearDepth`).
     public let hasDepth: Bool
+    /// Drawing is limited to this (the frame's `clipRect` when the pass began), whatever
+    /// `setScissorRect` asks for.
+    public let clipRect: PixelRect?
 
-    /// Limits drawing to `rect` (clamped to the target) until the pass ends or it is set again.
+    /// Limits drawing to `rect` (cut to `clipRect` and the target) until the pass ends or it is set again.
     public func setScissorRect(_ rect: PixelRect) {
-        let r = rect.clamped(width: width, height: height)
+        let r = (clipRect.map { rect.intersection($0) } ?? rect).clamped(width: width, height: height)
         switch kind {
         case .webgpu(let pass): _ = pass.setScissorRect!(r.x, r.y, r.width, r.height)
         case .webgl2(let pass): pass.setScissorRect(r, targetHeight: height)

@@ -17,6 +17,7 @@ final class StubLayer: Layer {
     }
 
     var placement = LayerPlacement.fill
+    var zIndex = 0.0
     var acceptsFocus: Bool { focusable }
     func hitTest(x: Double, y: Double) -> Bool { region.map { x >= $0.x0 && x < $0.x1 } ?? true }
     func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {}
@@ -204,5 +205,80 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
         router.add(a)
         router.add(b)
         #expect(router.geometry(of: a) != nil)
+    }
+}
+
+@Suite struct SpriteLayerOrderTests {
+    @Test func higherZIndexDrawsLater() {
+        let order = spriteDrawOrder([(id: "top", zIndex: 10, sequence: 0), (id: "base", zIndex: 0, sequence: 1),
+                                     (id: "middle", zIndex: 5, sequence: 2), (id: "below", zIndex: -1, sequence: 3)])
+        #expect(order == ["below", "base", "middle", "top"])
+    }
+
+    @Test func equalZIndexKeepsTheOrderAdded() {
+        let order = spriteDrawOrder([(id: 3, zIndex: 1, sequence: 2), (id: 1, zIndex: 1, sequence: 0), (id: 2, zIndex: 1, sequence: 1)])
+        #expect(order == [1, 2, 3])
+    }
+
+    @Test func cullingOverlapIgnoresTouchingEdges() {
+        let view = Rect(x: -500, y: -500, width: 1000, height: 1000)
+        #expect(Rect(x: 490, y: 0, width: 20, height: 20).intersects(view))   // partly inside
+        #expect(!Rect(x: 500, y: 0, width: 20, height: 20).intersects(view))  // touching the right edge
+        #expect(!Rect(x: -600, y: -600, width: 50, height: 50).intersects(view))
+    }
+}
+
+@Suite struct ClipRectTests {
+    @Test func pixelRectsIntersect() {
+        let clip = PixelRect(x: 100, y: 50, width: 200, height: 100)
+        #expect(PixelRect(x: 0, y: 0, width: 800, height: 600).intersection(clip) == clip)  // a full-target scissor is cut to the clip
+        #expect(PixelRect(x: 250, y: 100, width: 100, height: 100).intersection(clip) == PixelRect(x: 250, y: 100, width: 50, height: 50))
+        #expect(PixelRect(x: 400, y: 0, width: 10, height: 10).intersection(clip).width == 0)
+    }
+}
+
+@MainActor
+@Suite struct LayerZIndexTests {
+    func make(_ names: [(String, Double)]) -> (LayerRouter, app: StubLayer, [StubLayer]) {
+        var unused: [String] = []
+        let router = LayerRouter()
+        router.appSize = Size(width: 600, height: 400)
+        let app = StubLayer("app", log: &unused)
+        router.base = app
+        let layers = names.map { name, z in
+            let layer = StubLayer(name, log: &unused)
+            layer.zIndex = z
+            router.add(layer)
+            return layer
+        }
+        return (router, app, layers)
+    }
+
+    func names(_ router: LayerRouter) -> [String] { router.all.map { ($0 as! StubLayer).name } }
+
+    @Test func stackedByZIndexThenOrderAdded() {
+        let (router, _, _) = make([("hud", 2), ("world", 0), ("popup", 2), ("backdrop", -1), ("effects", 0)])
+        #expect(names(router) == ["backdrop", "app", "world", "effects", "hud", "popup"])
+    }
+
+    @Test func pointerAndDefaultFocusGoToTheTop() {
+        let (router, _, layers) = make([("high", 5), ("low", 1)])
+        _ = router.handle(.pointerDown(PointerEvent(x: 10, y: 10, button: .primary)))
+        #expect(layers[0].log.contains("down 10,10"))
+        #expect(!layers[1].log.contains { $0.hasPrefix("down") })
+        #expect(router.focused === layers[0])
+    }
+
+    @Test func changingZIndexRestacks() {
+        let (router, _, layers) = make([("a", 0), ("b", 0)])
+        #expect(names(router) == ["app", "a", "b"])
+        layers[0].zIndex = 3
+        #expect(names(router) == ["app", "b", "a"])
+    }
+
+    @Test func parentsDontAffectTheOrder() {
+        let (router, _, layers) = make([("panel", 1), ("badge", -2)])
+        layers[1].placement = LayerPlacement(parent: layers[0], size: .fixed(width: 10, height: 10))
+        #expect(names(router) == ["badge", "app", "panel"])  // the child is placed in its parent but drawn far below it
     }
 }

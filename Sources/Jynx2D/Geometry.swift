@@ -71,6 +71,11 @@ public struct Rect: Hashable, Sendable {
         px >= x && px < maxX && py >= y && py < maxY
     }
 
+    /// Whether the two overlap by some area (touching edges don't count).
+    public func intersects(_ other: Rect) -> Bool {
+        x < other.maxX && other.x < maxX && y < other.maxY && other.y < maxY
+    }
+
     public func intersection(_ other: Rect) -> Rect {
         let x0 = max(x, other.x), y0 = max(y, other.y)
         let x1 = min(maxX, other.maxX), y1 = min(maxY, other.maxY)

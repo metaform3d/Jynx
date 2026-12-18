@@ -237,6 +237,14 @@ public struct PixelRect: Hashable, Sendable {
         self.x = x; self.y = y; self.width = width; self.height = height
     }
 
+    /// The overlap of the two; empty (at this rect's corner) if they don't overlap.
+    public func intersection(_ other: PixelRect) -> PixelRect {
+        let x0 = max(x, other.x), y0 = max(y, other.y)
+        let x1 = min(x + width, other.x + other.width), y1 = min(y + height, other.y + other.height)
+        guard x1 > x0, y1 > y0 else { return PixelRect(x: x, y: y, width: 0, height: 0) }
+        return PixelRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+
     /// This rect limited to `0..<width, 0..<height`; empty if it lies outside.
     public func clamped(width w: Int, height h: Int) -> PixelRect {
         let x0 = min(max(x, 0), w), y0 = min(max(y, 0), h)

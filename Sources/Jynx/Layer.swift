@@ -12,7 +12,11 @@ import JynxUI
 /// By default it covers the app's whole area, with the app's pixels as coordinates. Positions
 /// in its events, and in `hitTest`, are in its own coordinates.
 ///
-/// How the app routes events among itself and its layers (the app is at the bottom):
+/// Order: layers are stacked by `zIndex`, the app itself being at 0. Higher values draw later
+/// and get the pointer first; equal values keep the order they were added in (after the app).
+/// The order is global among the app's layers: a layer's parent only places its rect.
+///
+/// How the app routes events among itself and its layers:
 /// - Pointer: to the top layer whose rect contains the point and whose `hitTest` says yes there
 ///   (the app takes whatever no layer does). The target gets `pointerEnter` / `pointerExit` as the pointer comes and goes.
 ///   A press captures the pointer for its target until the last button is released.
@@ -26,6 +30,14 @@ public protocol Layer: AnyObject {
     /// change applies from the next one; changes to `@Observable` state that it reads, in its
     /// size or offset, draw a new frame. After changing a stored placement, request a frame.
     var placement: LayerPlacement { get }
+    /// Where the layer is in the stack: higher draws on top. The app is at 0, so layers at
+    /// 0 or above draw over it (in the order added), and negative ones under it (then the
+    /// app's drawing must keep what is already in the frame: no clearing).
+    var zIndex: Double { get }
+    /// Limit the layer's drawing to its rect: the frame's `clipRect` is set to it while the
+    /// layer draws, so every render pass it records is cut to it (clears still fill the
+    /// whole frame). False lets it draw anywhere.
+    var clipsToRect: Bool { get }
     /// Whether the layer takes the pointer at (x, y), in its own coordinates. Only asked about
     /// points inside its rect. False lets the event through to what's below.
     func hitTest(x: Double, y: Double) -> Bool
@@ -37,14 +49,16 @@ public protocol Layer: AnyObject {
     func update(_ time: FrameTime)
     /// Draws over what is already in `frame`, after the app and the layers below. Use
     /// `frame.renderPass(clear: nil)` to keep their drawing. `geometry` is where the layer is
-    /// and how its coordinates map to the frame's pixels; nothing clips drawing to its rect,
-    /// so clip to `geometry.rect` (or scissor to `geometry.pixelRect`) where that matters.
+    /// and how its coordinates map to the frame's pixels. Drawing is cut to its rect only if
+    /// `clipsToRect` is true.
     /// `@Observable` state read here is tracked like the app's: changes draw another frame.
     func draw(_ frame: GPUFrame, in geometry: LayerGeometry)
 }
 
 extension Layer {
     public var placement: LayerPlacement { .fill }
+    public var zIndex: Double { 0 }
+    public var clipsToRect: Bool { false }
     public func hitTest(x: Double, y: Double) -> Bool { true }
     public var acceptsFocus: Bool { false }
     public func handle(_ event: InputEvent) -> Bool { false }
@@ -56,8 +70,8 @@ extension Layer {
 final class LayerRouter {
     /// The app itself, below every layer.
     var base: (any Layer)?
-    /// Bottom to top.
-    private(set) var layers: [any Layer] = []
+    /// In the order added (see `all` for the stacking order).
+    private var added: [any Layer] = []
     /// Whether this app has keyboard focus (in the window, or as an embedded view).
     private(set) var isActive = true
     /// The app's area in pixels: the rect of layers with no parent.
@@ -72,8 +86,16 @@ final class LayerRouter {
     private weak var told: (any Layer)?
     private var keyTargets: [Key: any Layer] = [:]
 
-    /// Bottom to top, app first.
-    var all: [any Layer] { (base.map { [$0] } ?? []) + layers }
+    /// Bottom to top: by `zIndex`, the app at 0 before layers added at 0, then the order added.
+    var all: [any Layer] {
+        var entries = added.enumerated().map { (layer: $0.element, z: $0.element.zIndex, order: $0.offset) }
+        if let base { entries.append((base, 0, -1)) }
+        entries.sort { $0.z != $1.z ? $0.z < $1.z : $0.order < $1.order }
+        return entries.map(\.layer)
+    }
+
+    /// The layers (not the app), bottom to top.
+    var layers: [any Layer] { all.filter { $0 !== base } }
 
     /// Who gets keys now (if this app is active).
     var focused: (any Layer)? {
@@ -82,17 +104,17 @@ final class LayerRouter {
     }
 
     func add(_ layer: any Layer) {
-        guard !layers.contains(where: { $0 === layer }) else { return }
-        layers.append(layer)
+        guard !added.contains(where: { $0 === layer }) else { return }
+        added.append(layer)
         syncFocus()
     }
 
     func remove(_ layer: any Layer) {
-        guard let index = layers.firstIndex(where: { $0 === layer }) else { return }
+        guard let index = added.firstIndex(where: { $0 === layer }) else { return }
         if hovered === layer { hovered = nil; _ = layer.handle(.pointerExit) }
         if captured === layer { captured = nil; buttons = [] }
         keyTargets = keyTargets.filter { $0.value !== layer }
-        layers.remove(at: index)
+        added.remove(at: index)
         syncFocus()
     }
 
@@ -185,14 +207,14 @@ final class LayerRouter {
             var parentRect = app
             // A parent outside this app counts as none; the depth limit ends parent cycles.
             if depth < 32, let parent = placement.parent, parent !== layer,
-               layers.contains(where: { $0 === parent }) {
+               added.contains(where: { $0 === parent }) {
                 parentRect = resolve(parent, depth: depth + 1).rect
             }
             let geometry = LayerGeometry(placement: placement, in: parentRect)
             result[ObjectIdentifier(layer)] = geometry
             return geometry
         }
-        for layer in layers { _ = resolve(layer, depth: 0) }
+        for layer in added { _ = resolve(layer, depth: 0) }
         return result
     }
 

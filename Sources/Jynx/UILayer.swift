@@ -35,6 +35,10 @@ public final class UILayer: Layer {
     public var isOpaque: Bool
     /// Where the UI is: the app's whole area by default. See `LayerPlacement`.
     public var placement: LayerPlacement { didSet { context.frames.requestFrame() } }
+    /// Where the UI is in the app's stack of layers (see `Layer.zIndex`): 0, over the app, by default.
+    public var zIndex = 0.0 { didSet { context.frames.requestFrame() } }
+    /// Cut drawing at the layer's rect (on by default), so nodes laid out past it don't show.
+    public var clipsToRect = true { didSet { context.frames.requestFrame() } }
     private var time: FrameTime?
     /// `AppView`s drawn last frame, to pause when they stop being shown.
     private var shownViews: [ObjectIdentifier: WeakAppView] = [:]
@@ -91,9 +95,8 @@ public final class UILayer: Layer {
         frame.renderPass(clear: isOpaque && fillsFrame ? root.theme.background : nil) { pass in
             canvas.withState {
                 canvas.translate(x: rect.x, y: rect.y)
-                if !fillsFrame {
-                    canvas.clip(x: 0, y: 0, width: rect.width, height: rect.height)
-                    if isOpaque { canvas.fillRect(x: 0, y: 0, width: rect.width, height: rect.height, color: root.theme.background) }
+                if isOpaque && !fillsFrame {
+                    canvas.fillRect(x: 0, y: 0, width: rect.width, height: rect.height, color: root.theme.background)
                 }
                 root.draw(canvas, scale: s)
             }

@@ -55,6 +55,15 @@ public struct Assets {
         }
     }
 
+    /// A PNG or JPEG file as a texture, with its alpha kept on the CPU for a `Sprite`'s `mask`
+    /// (so `contains` and `SpriteLayer.sprite(atX:y:)` skip transparent pixels).
+    public func maskedImage(_ name: String) async throws -> (texture: GPUTexture, mask: AlphaMask) {
+        let bytes = try await data(name)
+        let image: Image
+        do { image = try Image.decode(bytes) } catch { throw AssetError.unreadable(name, "\(error)") }
+        return (gpu.makeImage(image, label: name), AlphaMask(image))
+    }
+
     /// A file's bytes.
     public func data(_ name: String) async throws -> [UInt8] {
         #if os(WASI)

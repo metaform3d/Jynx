@@ -203,11 +203,8 @@ public final class Canvas {
         guard info.dissolve < 1, scale != 0, scale.isFinite else { return }
         let source = sprite.sourceRect(info.index)
         let (uv0, uv1) = uvs(sprite.texture, source)
-        let t = transform.concatenating(.translation(x: info.x, y: info.y))
-            .concatenating(.rotation(info.angle))
-            .concatenating(.scale(x: scale, y: scale))
-        let x0 = -sprite.originX, y0 = -sprite.originY
-        let x1 = x0 + source.width, y1 = y0 + source.height
+        let t = transform.concatenating(sprite.transform(info))
+        let x0 = 0.0, y0 = 0.0, x1 = source.width, y1 = source.height
         let colors = info.packedColors
         useBatch(sprite.texture, filter: sprite.filter)
         mesh.texturedQuad((t.point(x0, y0), t.point(x1, y0), t.point(x1, y1), t.point(x0, y1)),

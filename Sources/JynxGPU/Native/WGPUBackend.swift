@@ -540,6 +540,11 @@ public final class GPUFrame {
     private var ownEncoder: WGPUCommandEncoder?
     /// Whether a render pass has drawn into the target yet this frame.
     public private(set) var hasContent = false
+    /// Limits the drawing of every render pass begun from now on to this rect: scissor rects
+    /// set inside a pass are cut to it too. Clears (`renderPass(clear:)`) still fill the whole
+    /// target. Layers that set `Layer.clipsToRect` are drawn with this set to their rect.
+    /// Offscreen frames don't inherit it.
+    public var clipRect: PixelRect?
 
     /// The command encoder; offscreen frames record into their parent's.
     var encoder: WGPUCommandEncoder {
@@ -600,7 +605,9 @@ public final class GPUFrame {
                 return wgpuCommandEncoderBeginRenderPass(encoder, &desc)
             }
         }
-        body(RenderPass(raw: raw, width: width, height: height, hasDepth: clearDepth != nil))
+        let pass = RenderPass(raw: raw, width: width, height: height, hasDepth: clearDepth != nil, clipRect: clipRect)
+        if let clipRect { pass.setScissorRect(clipRect) }
+        body(pass)
         wgpuRenderPassEncoderEnd(raw)
         wgpuRenderPassEncoderRelease(raw)
     }
@@ -613,10 +620,13 @@ public struct RenderPass {
     public let height: Int
     /// Whether the pass has a depth buffer (it was begun with `clearDepth`).
     public let hasDepth: Bool
+    /// Drawing is limited to this (the frame's `clipRect` when the pass began), whatever
+    /// `setScissorRect` asks for.
+    public let clipRect: PixelRect?
 
-    /// Limits drawing to `rect` (clamped to the target) until the pass ends or it is set again.
+    /// Limits drawing to `rect` (cut to `clipRect` and the target) until the pass ends or it is set again.
     public func setScissorRect(_ rect: PixelRect) {
-        let r = rect.clamped(width: width, height: height)
+        let r = (clipRect.map { rect.intersection($0) } ?? rect).clamped(width: width, height: height)
         wgpuRenderPassEncoderSetScissorRect(raw, UInt32(r.x), UInt32(r.y), UInt32(r.width), UInt32(r.height))
     }
 

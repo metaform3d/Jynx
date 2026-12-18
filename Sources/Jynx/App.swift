@@ -33,10 +33,12 @@ public final class AppContext {
         router.appSize = Size(width: Double(width), height: Double(height))
     }
 
-    /// Layers drawn over the app, bottom to top. See `Layer` for how input is routed to them.
+    /// The app's layers, bottom to top (by `zIndex`, then the order added). See `Layer` for
+    /// how they are stacked and how input is routed to them.
     public var layers: [any Layer] { router.layers }
 
-    /// Puts `layer` on top of the app and its other layers. Can be called from the app's `init`.
+    /// Adds `layer` on top of the others with the same `zIndex` (0, over the app, by default).
+    /// Can be called from the app's `init`.
     public func addLayer(_ layer: any Layer) {
         router.add(layer)
         frames.requestFrame()
@@ -88,7 +90,8 @@ public protocol AppContent {
     /// Advance animations or simulation. Runs at the start of each frame, before layers' updates.
     mutating func update(_ time: FrameTime)
 
-    /// Record this frame's drawing, below the layers. `@Observable` state read here is
+    /// Record this frame's drawing: at `zIndex` 0, over layers with negative values (don't
+    /// clear the frame if there are any) and under the rest. `@Observable` state read here is
     /// tracked: when it changes, another frame is drawn. An app whose layers draw everything
     /// can leave this out.
     func draw(_ frame: GPUFrame)
@@ -138,10 +141,23 @@ public final class AppLayer<A: AppContent>: Layer {
     }
 
     public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        app.draw(frame)
-        let geometries = context.router.geometries()
-        for layer in context.layers {
-            layer.draw(frame, in: geometries[ObjectIdentifier(layer)] ?? LayerGeometry(rect: geometry.rect))
+        let router = context.router
+        let geometries = router.geometries()
+        let outerClip = frame.clipRect
+        defer { frame.clipRect = outerClip }
+        for layer in router.all {
+            if layer === router.base {
+                frame.clipRect = outerClip
+                app.draw(frame)
+                continue
+            }
+            let layerGeometry = geometries[ObjectIdentifier(layer)] ?? LayerGeometry(rect: geometry.rect)
+            if layer.clipsToRect {
+                frame.clipRect = outerClip.map { layerGeometry.pixelRect.intersection($0) } ?? layerGeometry.pixelRect
+            } else {
+                frame.clipRect = outerClip
+            }
+            layer.draw(frame, in: layerGeometry)
         }
     }
 

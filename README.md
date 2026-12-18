@@ -16,7 +16,7 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 | `Plugins/JynxShaders`, `Sources/JynxShaderTool` | Build plugin: each `.wgsl` file becomes `ShaderSource.<name>`, with GLSL for WebGL2 made by naga. |
 | `Sources/Jynx` | `App` protocol, layers and input routing (`Layer`, `UILayer`, `AppView`), and the run loops: `Platform/SDLRunner.swift` (native), `Platform/WebRunner.swift` (browser), `Platform/SDLMainExecutor.swift` (main-actor tasks natively). |
 | `Sources/CWGPU`, `Sources/CSDL3` | C module maps for wgpu-native and SDL3. |
-| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in a UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`). |
+| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in a UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`). |
 | `Tests/` | Unit tests (`swift test`). |
 | `Web/index.html` | Page template for browser builds. |
 | `Scripts/` | Build, run and serve scripts. |
@@ -108,6 +108,35 @@ A draw puts the pivot at (x, y), rotates around it by `angle` (radians, clockwis
 scales by `scale` on top of the sprite's own. Colours: `rgb * (1 - fade) + tint`, and alpha
 `* (1 - dissolve)`. So `fade: 1, tint: .white` is a white silhouette, `tint` alone brightens,
 and `dissolve` fades the sprite out. Sprites share batches with the rest of the canvas.
+`sprite.bounds(info)` gives the box a draw covers. `sprite.contains(x:y:info, alphaCutoff:)` says
+whether it covers a point: with a `mask` (an `AlphaMask`, the texture's alpha kept on the CPU),
+pixels more transparent than the cutoff (0.5 by default) don't count; without one, the whole rect
+does. `assets.maskedImage(_:)` loads a texture and its mask together.
+
+### Sprite layers
+
+`SpriteLayer<ID, Data>` keeps sprites instead of drawing them each frame: add them once, change
+them when they change, and the layer draws them. Each `SpriteInstance` has a `sprite`, its
+`info`, a `zIndex`, an `isHidden` flag and the client's `data`, and is found by its `ID`:
+
+```swift
+let field = SpriteLayer<Int, Drift>(context: context, placement: LayerPlacement(origin: .middleCenter))
+context.addLayer(field)
+field.add(7, sprite: ball, info: SpriteInfo(x: 0, y: 0), zIndex: 2, data: Drift(dx: 30, dy: 0))
+field.update(7) { $0.info.x += $0.data.dx * dt }          // or field[7], field.updateAll, field.remove(7)
+```
+
+- Order: higher `zIndex` draws later, on top. By convention the app below is at 0, so
+  positive values sit above it. Equal values draw in the order they were added.
+- Hidden sprites, and those whose bounds lie wholly outside the layer's rect, aren't drawn
+  (`drawnCount` says how many were). Sprite layers clip to their rect by default
+  (`clipsToRect`, below).
+- Positions are in the layer's coordinates, so its placement's origin and scale make it a
+  scrolling world view, a mini-map or a HUD.
+- Changes ask for a frame, so on-demand apps redraw by themselves.
+- The pointer passes through unless `takesPointer` is set; then it is caught over visible
+  sprites and goes to `onInput`. `sprite(atX:y:)` finds the front-most sprite at a point,
+  skipping pixels more transparent than `alphaCutoff` in sprites with a mask.
 
 ### Assets
 
@@ -155,7 +184,13 @@ init(context: AppContext) {
 }
 ```
 
-Each app routes its input like this (the app itself is the bottom layer):
+Layers are stacked by `zIndex`, the app itself being at 0: higher values draw later and get the
+pointer first, and equal values keep the order they were added in (after the app). So layers
+draw over the app by default, and a negative `zIndex` puts one under it (then the app mustn't
+clear the frame). The order is global among an app's layers: a parent only places a layer's
+rect, so a child can be stacked below its parent.
+
+Each app routes its input like this:
 
 - **Pointer**: to the top layer whose rect contains the point and that wants it there (`Layer.hitTest`). An overlay
   `UILayer` (`opaque: false`) only catches the pointer over interactive nodes or nodes with a
@@ -195,8 +230,12 @@ LayerPlacement(
 
 On a 600 x 400 window its rect is 100 x 100 pixels at (480, 280), and its coordinates run from
 (−500, −500) to (500, 500). Clicks outside the rect go to the layers below. `draw(_:in:)` gets the
-layer's `LayerGeometry` (rect, `transform` from its units to pixels, `pixelRect` for a scissor);
-nothing clips a layer to its rect unless it does so itself. `context.geometry(of:)` gives any
+layer's `LayerGeometry` (rect, `transform` from its units to pixels, `pixelRect` for a scissor).
+
+A layer whose `clipsToRect` is true has its drawing cut to its rect: while it draws, the frame's
+`clipRect` is set to it, and every render pass it records is limited to it, whatever scissor
+rects it sets (clears still fill the whole frame, so a clipped layer shouldn't clear). Layers
+don't clip by default; `UILayer` and `SpriteLayer` do. `context.geometry(of:)` gives any
 layer's geometry, for converting between layers. A `UILayer` lays its nodes out in its rect, in
 points (`UILayer(context:placement:)`).
 

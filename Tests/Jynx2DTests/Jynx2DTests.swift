@@ -151,3 +151,44 @@ import JynxCore
         #expect(close(shade(info, texel: (0.5, 0.5, 0.5, 1)), [0, 0, 0, 0]))
     }
 }
+
+@Suite struct SpriteHitTests {
+    /// Two 4 x 4 cells side by side. Cell 0: opaque except a clear top-left pixel and a
+    /// half-transparent top-right one. Cell 1: all clear except its bottom-right pixel.
+    let mask: AlphaMask = {
+        var values = [UInt8](repeating: 0, count: 8 * 4)
+        for y in 0..<4 { for x in 0..<4 { values[y * 8 + x] = 255 } }
+        values[0] = 0
+        values[3] = 128
+        values[3 * 8 + 7] = 255
+        return AlphaMask(width: 8, height: 4, values: values)
+    }()
+    let cell0 = Rect(x: 0, y: 0, width: 4, height: 4)
+    let cell1 = Rect(x: 4, y: 0, width: 4, height: 4)
+
+    @Test func transparentPixelsDontCount() {
+        #expect(Sprite.covers(local: (1.5, 1.5), source: cell0, mask: mask, alphaCutoff: 0.5))
+        #expect(!Sprite.covers(local: (0.5, 0.5), source: cell0, mask: mask, alphaCutoff: 0.5))
+    }
+
+    @Test func cutoffDecidesForHalfTransparentPixels() {
+        #expect(Sprite.covers(local: (3.5, 0.5), source: cell0, mask: mask, alphaCutoff: 0.5))   // 128/255 ≥ 0.5
+        #expect(!Sprite.covers(local: (3.5, 0.5), source: cell0, mask: mask, alphaCutoff: 0.6))
+        #expect(Sprite.covers(local: (0.5, 0.5), source: cell0, mask: mask, alphaCutoff: 0))      // 0: the whole rect
+    }
+
+    @Test func readsTheDrawnImagesCell() {
+        #expect(Sprite.covers(local: (3.5, 3.5), source: cell1, mask: mask, alphaCutoff: 0.5))
+        #expect(!Sprite.covers(local: (1.5, 1.5), source: cell1, mask: mask, alphaCutoff: 0.5))
+    }
+
+    @Test func withoutAMaskTheRectCounts() {
+        #expect(Sprite.covers(local: (0.5, 0.5), source: cell0, mask: nil, alphaCutoff: 0.5))
+        #expect(!Sprite.covers(local: (4.5, 0.5), source: cell0, mask: nil, alphaCutoff: 0.5))  // outside the rect
+    }
+
+    @Test func maskFromImageKeepsAlpha() {
+        let image = Image(width: 2, height: 1, rgba: [255, 0, 0, 10, 0, 255, 0, 200])
+        #expect(AlphaMask(image).values == [10, 200])
+    }
+}

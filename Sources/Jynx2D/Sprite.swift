@@ -24,6 +24,9 @@ public enum TextureFilter: Sendable {
 public struct Sprite {
     /// Should hold premultiplied alpha, as `Canvas.makeImage` makes it.
     public var texture: GPUTexture
+    /// The texture's alpha on the CPU, for `contains` to skip transparent pixels. Without it,
+    /// the whole rect counts. `Assets.maskedImage` loads a texture with its mask.
+    public var mask: AlphaMask?
     /// Sprite 0, in the texture's pixels.
     public var rect: Rect
     /// The pivot, from the top-left corner of the sprite's rect.
@@ -40,12 +43,13 @@ public struct Sprite {
 
     /// `rect` defaults to the whole texture (one sprite), `step` to the rect's size (images
     /// packed edge to edge), and `columns` to as many steps as fit across the texture.
-    public init(texture: GPUTexture, rect: Rect? = nil, originX: Double = 0, originY: Double = 0,
+    public init(texture: GPUTexture, mask: AlphaMask? = nil, rect: Rect? = nil, originX: Double = 0, originY: Double = 0,
                 scale: Double = 1, stepX: Double? = nil, stepY: Double? = nil, columns: Int? = nil,
                 filter: TextureFilter = .linear) {
         let rect = rect ?? Rect(x: 0, y: 0, width: Double(texture.width), height: Double(texture.height))
         let stepX = stepX ?? rect.width
         self.texture = texture
+        self.mask = mask
         self.rect = rect
         self.originX = originX
         self.originY = originY
@@ -56,11 +60,80 @@ public struct Sprite {
         self.filter = filter
     }
 
+    /// From the sprite's own pixels (0, 0 at the top-left of its rect) to canvas coordinates
+    /// for a draw with `info`: the pivot goes to (x, y), then rotation and scale around it.
+    public func transform(_ info: SpriteInfo) -> Transform2D {
+        let scale = self.scale * info.scale
+        return Transform2D.translation(x: info.x, y: info.y)
+            .concatenating(.rotation(info.angle))
+            .concatenating(.scale(x: scale, y: scale))
+            .concatenating(.translation(x: -originX, y: -originY))
+    }
+
+    /// The axis-aligned box a draw with `info` covers, in canvas coordinates (before the
+    /// canvas's own transform). Includes any transparent pixels in the sprite's rect.
+    public func bounds(_ info: SpriteInfo) -> Rect {
+        let t = transform(info)
+        let corners = [t.apply(x: 0, y: 0), t.apply(x: rect.width, y: 0),
+                       t.apply(x: rect.width, y: rect.height), t.apply(x: 0, y: rect.height)]
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        let x0 = xs.min()!, y0 = ys.min()!
+        return Rect(x: x0, y: y0, width: xs.max()! - x0, height: ys.max()! - y0)
+    }
+
+    /// Whether a draw with `info` covers the point (x, y) in canvas coordinates: inside the
+    /// turned and scaled rect, on a pixel of image `info.index` whose alpha is at least
+    /// `alphaCutoff` (0...1). Without a `mask`, every pixel of the rect counts; a cutoff of 0
+    /// counts them all too.
+    public func contains(x: Double, y: Double, _ info: SpriteInfo, alphaCutoff: Double = 0.5) -> Bool {
+        guard let local = transform(info).inverted?.apply(x: x, y: y) else { return false }
+        return Sprite.covers(local: local, source: sourceRect(info.index), mask: mask, alphaCutoff: alphaCutoff)
+    }
+
+    /// Whether a point in a sprite's own pixels (0, 0 at its top-left) is on it: inside
+    /// `source`, and on a texel of `mask` at least `alphaCutoff` opaque.
+    static func covers(local: (x: Double, y: Double), source: Rect, mask: AlphaMask?, alphaCutoff: Double) -> Bool {
+        guard local.x >= 0, local.x < source.width, local.y >= 0, local.y < source.height else { return false }
+        guard let mask, alphaCutoff > 0 else { return true }
+        let texelX = Int((source.x + local.x).rounded(.down)), texelY = Int((source.y + local.y).rounded(.down))
+        return mask.alpha(x: texelX, y: texelY) >= alphaCutoff
+    }
+
     /// Where sprite `index` is in the texture, in pixels. Negative indices count as 0.
     public func sourceRect(_ index: Int) -> Rect {
         let i = max(0, index), columns = max(1, columns)
         return Rect(x: rect.x + Double(i % columns) * stepX, y: rect.y + Double(i / columns) * stepY,
                     width: rect.width, height: rect.height)
+    }
+}
+
+/// A texture's alpha values kept on the CPU (one byte per pixel), so hit tests can tell
+/// transparent pixels from solid ones without reading the GPU.
+public struct AlphaMask: Sendable {
+    public let width: Int
+    public let height: Int
+    /// Row by row, top to bottom.
+    public let values: [UInt8]
+
+    public init(width: Int, height: Int, values: [UInt8]) {
+        precondition(values.count == width * height, "AlphaMask needs width * height values")
+        self.width = width; self.height = height; self.values = values
+    }
+
+    /// The alpha of every pixel of `image`.
+    public init(_ image: Image) {
+        let count = image.width * image.height
+        var values = [UInt8](repeating: 0, count: count)
+        image.rgba.withUnsafeBufferPointer { rgba in
+            for i in 0..<min(count, rgba.count / 4) { values[i] = rgba[i * 4 + 3] }
+        }
+        self.init(width: image.width, height: image.height, values: values)
+    }
+
+    /// Alpha at a pixel, 0...1; 0 outside the mask.
+    public func alpha(x: Int, y: Int) -> Double {
+        guard x >= 0, x < width, y >= 0, y < height else { return 0 }
+        return Double(values[y * width + x]) / 255
     }
 }
 
