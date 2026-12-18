@@ -10,10 +10,12 @@ public enum LineCap: Sendable {
     case square
 }
 
-/// Vertex for the canvas shader. Color is premultiplied RGBA8 (r in the lowest byte).
+/// Vertex for the canvas shader. `color` is premultiplied RGBA8 (r in the lowest byte) and
+/// multiplies the texel; `add` is straight RGB8, added in proportion to the texel's alpha.
 struct CanvasVertex: BitwiseCopyable {
     var x, y, u, v: Float
     var color: UInt32
+    var add: UInt32 = 0
 }
 
 /// Triangle lists in the making. Indices count from the start of `vertices`.
@@ -154,12 +156,13 @@ struct Mesh {
     // MARK: Textured quads
 
     /// A quad with corners in order top-left, top-right, bottom-right, bottom-left.
-    mutating func texturedQuad(_ p: (Vec2, Vec2, Vec2, Vec2), uv0: Vec2, uv1: Vec2, color: UInt32) {
-        let a = add(p.0, uv0, color)
-        let b = add(p.1, Vec2(uv1.x, uv0.y), color)
-        let c = add(p.2, uv1, color)
-        let d = add(p.3, Vec2(uv0.x, uv1.y), color)
-        quad(a, b, c, d)
+    mutating func texturedQuad(_ p: (Vec2, Vec2, Vec2, Vec2), uv0: Vec2, uv1: Vec2, color: UInt32, add extra: UInt32 = 0) {
+        let base = UInt32(vertices.count)
+        vertices.append(CanvasVertex(x: p.0.x, y: p.0.y, u: uv0.x, v: uv0.y, color: color, add: extra))
+        vertices.append(CanvasVertex(x: p.1.x, y: p.1.y, u: uv1.x, v: uv0.y, color: color, add: extra))
+        vertices.append(CanvasVertex(x: p.2.x, y: p.2.y, u: uv1.x, v: uv1.y, color: color, add: extra))
+        vertices.append(CanvasVertex(x: p.3.x, y: p.3.y, u: uv0.x, v: uv1.y, color: color, add: extra))
+        quad(base, base + 1, base + 2, base + 3)
     }
 }
 

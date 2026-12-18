@@ -25,6 +25,7 @@ public final class Canvas {
     private var mesh = Mesh()
     private struct Batch {
         let texture: GPUTexture
+        let filter: TextureFilter
         let scissor: PixelRect?
         let firstIndex: Int
         var indexCount: Int
@@ -34,6 +35,7 @@ public final class Canvas {
 
     // GPU resources.
     private let sampler: Sampler
+    private let nearestSampler: Sampler
     private let uniforms: GPUBuffer
     /// Index 0: for passes without depth; 1: with depth.
     private var pipelines: [RenderPipeline?] = [nil, nil]
@@ -43,7 +45,11 @@ public final class Canvas {
         let group: BindGroup
         init(texture: GPUTexture, group: BindGroup) { self.texture = texture; self.group = group }
     }
-    private var textureGroups: [[ObjectIdentifier: TextureGroup]] = [[:], [:]]
+    private struct TextureKey: Hashable {
+        let texture: ObjectIdentifier
+        let filter: TextureFilter
+    }
+    private var textureGroups: [[TextureKey: TextureGroup]] = [[:], [:]]
     private var vertexBuffer: GPUBuffer
     private var indexBuffer: GPUBuffer
     /// Several `render` calls in one frame append to the buffers: writes all land before the
@@ -58,6 +64,7 @@ public final class Canvas {
         self.gpu = gpu
         atlas = GlyphAtlas(gpu: gpu)
         sampler = gpu.makeSampler(SamplerDescriptor(magFilter: .linear, minFilter: .linear))
+        nearestSampler = gpu.makeSampler(SamplerDescriptor(magFilter: .nearest, minFilter: .nearest))
         uniforms = gpu.makeBuffer(size: 16, usage: [.uniform, .copyDst], label: "canvas uniforms")
         vertexBuffer = gpu.makeBuffer(size: 1 << 16, usage: [.vertex, .copyDst], label: "canvas vertices")
         indexBuffer = gpu.makeBuffer(size: 1 << 15, usage: [.index, .copyDst], label: "canvas indices")
@@ -179,31 +186,57 @@ public final class Canvas {
     /// hold premultiplied alpha; `Canvas.makeImage` prepares ordinary RGBA pixels that way.
     /// `tint` multiplies the image: `.white` draws it unchanged, `.white.opacity(0.5)` half transparent.
     public func drawImage(_ texture: GPUTexture, x: Double, y: Double, width: Double, height: Double,
-                          source: PixelRect? = nil, tint: Color = .white) {
+                          source: PixelRect? = nil, tint: Color = .white, filter: TextureFilter = .linear) {
         guard tint.a > 0 else { return }
         let src = source ?? PixelRect(x: 0, y: 0, width: texture.width, height: texture.height)
-        let size = Vec2(Float(texture.width), Float(texture.height))
-        var uv0 = Vec2(Float(src.x), Float(src.y)) / size
-        var uv1 = Vec2(Float(src.x + src.width), Float(src.y + src.height)) / size
-        if texture.isFlipped {  // a WebGL2 render target: rows bottom-up
-            uv0.y = 1 - uv0.y
-            uv1.y = 1 - uv1.y
-        }
-        useBatch(texture)
+        let (uv0, uv1) = uvs(texture, Rect(x: Double(src.x), y: Double(src.y), width: Double(src.width), height: Double(src.height)))
+        useBatch(texture, filter: filter)
         mesh.texturedQuad(
             (transform.point(x, y), transform.point(x + width, y), transform.point(x + width, y + height), transform.point(x, y + height)),
             uv0: uv0, uv1: uv1, color: packPremultiplied(tint))
         endShape()
     }
 
+    /// Draws one image of `sprite`'s sheet: see `Sprite` and `SpriteInfo`.
+    public func drawSprite(_ sprite: Sprite, _ info: SpriteInfo) {
+        let scale = sprite.scale * info.scale
+        guard info.dissolve < 1, scale != 0, scale.isFinite else { return }
+        let source = sprite.sourceRect(info.index)
+        let (uv0, uv1) = uvs(sprite.texture, source)
+        let t = transform.concatenating(.translation(x: info.x, y: info.y))
+            .concatenating(.rotation(info.angle))
+            .concatenating(.scale(x: scale, y: scale))
+        let x0 = -sprite.originX, y0 = -sprite.originY
+        let x1 = x0 + source.width, y1 = y0 + source.height
+        let colors = info.packedColors
+        useBatch(sprite.texture, filter: sprite.filter)
+        mesh.texturedQuad((t.point(x0, y0), t.point(x1, y0), t.point(x1, y1), t.point(x0, y1)),
+                          uv0: uv0, uv1: uv1, color: colors.multiply, add: colors.add)
+        endShape()
+    }
+
+    /// Draws one image of `sprite`'s sheet with its pivot at (x, y): see `SpriteInfo`.
+    public func drawSprite(_ sprite: Sprite, x: Double, y: Double, angle: Double = 0, scale: Double = 1, index: Int = 0,
+                           tint: Color = .black, fade: Double = 0, dissolve: Double = 0) {
+        drawSprite(sprite, SpriteInfo(x: x, y: y, angle: angle, scale: scale, index: index,
+                                      tint: tint, fade: fade, dissolve: dissolve))
+    }
+
+    /// Texture coordinates of a pixel rectangle of `texture`.
+    private func uvs(_ texture: GPUTexture, _ source: Rect) -> (Vec2, Vec2) {
+        let size = Vec2(Float(texture.width), Float(texture.height))
+        var uv0 = Vec2(Float(source.x), Float(source.y)) / size
+        var uv1 = Vec2(Float(source.maxX), Float(source.maxY)) / size
+        if texture.isFlipped {  // a WebGL2 render target: rows bottom-up
+            uv0.y = 1 - uv0.y
+            uv1.y = 1 - uv1.y
+        }
+        return (uv0, uv1)
+    }
+
     /// A texture for `drawImage` from RGBA pixels (4 bytes each, straight alpha, rows top to bottom).
     public func makeImage(width: Int, height: Int, rgba: [UInt8], label: String = "image") -> GPUTexture {
-        var pixels = rgba
-        for i in stride(from: 0, to: min(pixels.count, width * height * 4), by: 4) {
-            let a = UInt16(pixels[i + 3])
-            for c in 0..<3 { pixels[i + c] = UInt8((UInt16(pixels[i + c]) * a + 127) / 255) }
-        }
-        return gpu.makeTexture(width: width, height: height, pixels: pixels, label: label)
+        gpu.makeImage(Image(width: width, height: height, rgba: rgba), label: label)
     }
 
     // MARK: Text
@@ -255,7 +288,7 @@ public final class Canvas {
                     guard let glyph = atlas.glyph(font, g, quarterPixels: quarterPixels, subpixel: subpixel) else { continue }
                     let x0 = Float(ix) + Float(glyph.x), y0 = Float(p.y.rounded()) + Float(glyph.y)
                     let x1 = x0 + Float(glyph.width), y1 = y0 + Float(glyph.height)
-                    useBatch(atlas.pages[glyph.page].texture)
+                    useBatch(atlas.pages[glyph.page].texture, filter: .linear)
                     mesh.texturedQuad((Vec2(x0, y0), Vec2(x1, y0), Vec2(x1, y1), Vec2(x0, y1)),
                                       uv0: glyph.uv0, uv1: glyph.uv1, color: packed)
                 } else {
@@ -263,7 +296,7 @@ public final class Canvas {
                     guard let glyph = atlas.glyph(font, g, quarterPixels: quarterPixels, subpixel: 0) else { continue }
                     let x0 = gx + Double(glyph.x) / scale, y0 = lineY + Double(glyph.y) / scale
                     let x1 = x0 + Double(glyph.width) / scale, y1 = y0 + Double(glyph.height) / scale
-                    useBatch(atlas.pages[glyph.page].texture)
+                    useBatch(atlas.pages[glyph.page].texture, filter: .linear)
                     mesh.texturedQuad((transform.point(x0, y0), transform.point(x1, y0), transform.point(x1, y1), transform.point(x0, y1)),
                                       uv0: glyph.uv0, uv1: glyph.uv1, color: packed)
                 }
@@ -288,22 +321,22 @@ public final class Canvas {
         return PixelRect(x: x0, y: y0, width: max(0, Int(clip.maxX.rounded(.up)) - x0), height: max(0, Int(clip.maxY.rounded(.up)) - y0))
     }
 
-    /// Continues the last batch if it uses `texture` and the current clip, else starts one.
-    private func useBatch(_ texture: GPUTexture) {
+    /// Continues the last batch if it uses `texture`, `filter` and the current clip, else starts one.
+    private func useBatch(_ texture: GPUTexture, filter: TextureFilter) {
         let scissor = currentScissor
-        if let last = batches.last, last.texture === texture, last.scissor == scissor { return }
-        batches.append(Batch(texture: texture, scissor: scissor, firstIndex: mesh.indices.count, indexCount: 0))
+        if let last = batches.last, last.texture === texture, last.filter == filter, last.scissor == scissor { return }
+        batches.append(Batch(texture: texture, filter: filter, scissor: scissor, firstIndex: mesh.indices.count, indexCount: 0))
     }
 
     /// Picks a batch for a solid shape and returns the white texel to draw it with.
     private func solidBatch(_ color: Color) -> Vec2? {
         guard color.a > 0 else { return nil }
         if let last = batches.last, let page = atlas.pages.first(where: { $0.texture === last.texture }) {
-            useBatch(page.texture)  // stays in the current batch unless the clip changed
+            useBatch(page.texture, filter: last.filter)  // stays in the current batch unless the clip changed
             return page.whiteUV
         }
         let page = atlas.pages[atlas.pages.count - 1]
-        useBatch(page.texture)
+        useBatch(page.texture, filter: .linear)
         return page.whiteUV
     }
 
@@ -353,11 +386,11 @@ public final class Canvas {
         pass.setIndexBuffer(indexBuffer, format: .uint32)
         let full = PixelRect(x: 0, y: 0, width: pass.width, height: pass.height)
         var scissor: PixelRect? = nil
-        var boundTexture: GPUTexture? = nil
+        var bound: (texture: GPUTexture, filter: TextureFilter)? = nil
         for batch in drawn {
-            if batch.texture !== boundTexture {
-                pass.setBindGroup(1, textureGroup(batch.texture, variant: variant, pipeline: pipeline))
-                boundTexture = batch.texture
+            if bound?.texture !== batch.texture || bound?.filter != batch.filter {
+                pass.setBindGroup(1, textureGroup(batch.texture, filter: batch.filter, variant: variant, pipeline: pipeline))
+                bound = (batch.texture, batch.filter)
                 keepAlive.append(batch.texture)
             }
             if batch.scissor != scissor {
@@ -380,6 +413,7 @@ public final class Canvas {
                 VertexAttribute(format: .float32x2, offset: 0, location: 0),
                 VertexAttribute(format: .float32x2, offset: 8, location: 1),
                 VertexAttribute(format: .unorm8x4, offset: 16, location: 2),
+                VertexAttribute(format: .unorm8x4, offset: 20, location: 3),
             ])],
             colorFormat: gpu.surfaceFormat,
             depth: variant == 1 ? DepthState(compare: .always, write: false) : nil,
@@ -391,13 +425,14 @@ public final class Canvas {
         return pipeline
     }
 
-    private func textureGroup(_ texture: GPUTexture, variant: Int, pipeline: RenderPipeline) -> BindGroup {
-        let id = ObjectIdentifier(texture)
+    private func textureGroup(_ texture: GPUTexture, filter: TextureFilter, variant: Int, pipeline: RenderPipeline) -> BindGroup {
+        let id = TextureKey(texture: ObjectIdentifier(texture), filter: filter)
         if let cached = textureGroups[variant][id], cached.texture === texture { return cached.group }
         if textureGroups[variant].count > 64 {
             textureGroups[variant] = textureGroups[variant].filter { $0.value.texture != nil }  // textures since freed
         }
-        let group = gpu.makeBindGroup(pipeline: pipeline, group: 1, entries: [.texture(0, texture), .sampler(1, sampler)])
+        let group = gpu.makeBindGroup(pipeline: pipeline, group: 1,
+                                      entries: [.texture(0, texture), .sampler(1, filter == .nearest ? nearestSampler : sampler)])
         textureGroups[variant][id] = TextureGroup(texture: texture, group: group)
         return group
     }

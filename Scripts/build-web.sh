@@ -24,6 +24,14 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 cp -R .build/wasm/plugins/PackageToJS/outputs/Package "$OUT/Package"
 cp Web/index.html "$OUT/index.html"
 
+# The product's Assets folder (next to its sources) is served as assets/, where `Assets` fetches from.
+TARGET_DIR="$(swift package describe --type json | python3 -I -c '
+import json, sys
+d = json.load(sys.stdin)
+product = next(p for p in d["products"] if p["name"] == sys.argv[1])
+print(next(t["path"] for t in d["targets"] if t["name"] == product["targets"][0]))' "$PRODUCT")"
+if [[ -d "$TARGET_DIR/Assets" ]]; then cp -R "$TARGET_DIR/Assets" "$OUT/assets"; fi
+
 WASM="$(find "$OUT/Package" -name '*.wasm' | head -1)"
 RAW=$(stat -c %s "$WASM")
 BR=$(brotli -c "$WASM" | wc -c)

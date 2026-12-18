@@ -17,6 +17,7 @@ let package = Package(
         .executable(name: "CanvasDemo", targets: ["CanvasDemo"]),
         .executable(name: "UIDemo", targets: ["UIDemo"]),
         .executable(name: "AppViewDemo", targets: ["AppViewDemo"]),
+        .executable(name: "SpriteDemo", targets: ["SpriteDemo"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftwasm/JavaScriptKit", exact: "0.65.0"),
@@ -47,8 +48,11 @@ let package = Package(
         // stb_truetype and the built-in font (Noto Sans subset, OFL).
         .target(name: "CJynxText", cSettings: [.unsafeFlags(["-w"])]),
 
-        // Immediate-mode 2D drawing: shapes, paths, images, text.
-        .target(name: "Jynx2D", dependencies: ["JynxCore", "JynxGPU", "CJynxText"], plugins: ["JynxShaders"]),
+        // stb_image: PNG and JPEG decoding.
+        .target(name: "CJynxImage", cSettings: [.unsafeFlags(["-w"])]),
+
+        // Immediate-mode 2D drawing: shapes, paths, images, sprites, text.
+        .target(name: "Jynx2D", dependencies: ["JynxCore", "JynxGPU", "CJynxText", "CJynxImage"], plugins: ["JynxShaders"]),
 
         // Retained UI: a node tree with layout, controls, focus and @Observable-driven updates.
         .target(name: "JynxUI", dependencies: ["JynxCore", "Jynx2D"]),
@@ -80,6 +84,7 @@ let package = Package(
         .testTarget(name: "JynxCoreTests", dependencies: ["JynxCore"]),
         .executableTarget(name: "UIDemo", dependencies: ["Jynx"], path: "Examples/UIDemo"),
         .executableTarget(name: "AppViewDemo", dependencies: ["Jynx"], path: "Examples/AppViewDemo", plugins: ["JynxShaders"]),
+        .executableTarget(name: "SpriteDemo", dependencies: ["Jynx"], path: "Examples/SpriteDemo", exclude: ["Assets"]),
         .testTarget(name: "Jynx2DTests", dependencies: ["Jynx2D"]),
         .testTarget(name: "JynxUITests", dependencies: ["JynxUI"]),
         .testTarget(name: "JynxTests", dependencies: ["Jynx"]),

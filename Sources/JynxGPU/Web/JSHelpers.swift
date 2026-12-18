@@ -21,7 +21,7 @@ struct SingleThreaded<T>: @unchecked Sendable {
 }
 
 /// Waits for a JS promise. A value that isn't a promise is returned as is.
-func awaitPromise(_ value: JSValue) async throws -> JSValue {
+package func awaitPromise(_ value: JSValue) async throws -> JSValue {
     guard let promise = value.object.flatMap(JSPromise.init) else { return value }
     return try await resolve(SingleThreaded(value: promise)).value
 }

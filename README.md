@@ -10,12 +10,13 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 | `Sources/JynxCore` | Platform-free basics: `FrameScheduler`, input events, `Mat4`/vectors, `Color`, `AppConfig`. No Foundation; re-exports the C library for `sin`, `cos`... |
 | `Sources/JynxGPU` | WebGPU-shaped GPU API, held to what WebGL2 can do. `Native/` = wgpu-native; `Web/` = WebGPU or WebGL2, picked at startup. |
 | `Sources/JynxUI` | Retained UI: `Node` tree, stacks, controls, `ForEach`, `ScrollView`, focus, `UIRoot`. Driven by `@Observable` models. |
-| `Sources/Jynx2D` | Immediate-mode 2D: `Canvas` (shapes, paths, images, text), `Font`, `Path`, `Transform2D`. |
+| `Sources/Jynx2D` | Immediate-mode 2D: `Canvas` (shapes, paths, images, sprites, text), `Sprite`, `Image` (PNG/JPEG decoding), `Font`, `Path`, `Transform2D`. |
 | `Sources/CJynxText` | stb_truetype (public domain) and the built-in font: Noto Sans, subset, SIL OFL 1.1 (`OFL.txt`). |
+| `Sources/CJynxImage` | stb_image v2.34 (public domain / MIT), PNG and JPEG only. |
 | `Plugins/JynxShaders`, `Sources/JynxShaderTool` | Build plugin: each `.wgsl` file becomes `ShaderSource.<name>`, with GLSL for WebGL2 made by naga. |
 | `Sources/Jynx` | `App` protocol, layers and input routing (`Layer`, `UILayer`, `AppView`), and the run loops: `Platform/SDLRunner.swift` (native), `Platform/WebRunner.swift` (browser), `Platform/SDLMainExecutor.swift` (main-actor tasks natively). |
 | `Sources/CWGPU`, `Sources/CSDL3` | C module maps for wgpu-native and SDL3. |
-| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in a UI). |
+| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in a UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`). |
 | `Tests/` | Unit tests (`swift test`). |
 | `Web/index.html` | Page template for browser builds. |
 | `Scripts/` | Build, run and serve scripts. |
@@ -77,7 +78,9 @@ func draw(_ frame: GPUFrame) {
   cubic curves, arcs) to fill or stroke. Edges are anti-aliased. Fills handle convex and
   concave outlines, but not self-intersecting ones or holes. Strokes use miter joins, with
   butt or square caps.
-- Images: `canvas.makeImage(width:height:rgba:)`, then `drawImage`.
+- Images: `canvas.makeImage(width:height:rgba:)`, or a file loaded with `Assets` (below), then
+  `drawImage`.
+- Sprites: see below.
 - Text: `fillText` (alignment, baseline, multiple lines) and `measureText`. Fonts come from
   `.ttf`/`.otf` bytes (`Font(data:)`) or `Font.default`. Layout is left to right with kerning,
   one glyph per Unicode scalar: fine for Latin, Greek and Cyrillic, but no complex shaping.
@@ -85,6 +88,42 @@ func draw(_ frame: GPUFrame) {
   regenerates it (needs `pip install fonttools`).
 - It can draw in passes with or without a depth buffer, so it also works as an overlay on 3D
   (see `SpinningCube`).
+
+### Sprites
+
+A `Sprite` is a sprite sheet: a texture with images of equal size in a grid. `rect` is sprite 0
+in the texture's pixels, `originX`/`originY` the pivot inside it, `scale` a default size,
+`stepX`/`stepY` the distance from one column or row to the next (gaps allowed), and `columns`
+how many sprites a row holds. Sprite `i` is at column `i % columns`, row `i / columns`. Use
+`filter: .nearest` for pixel art.
+
+```swift
+let hero = Sprite(texture: sheet, rect: Rect(x: 0, y: 0, width: 32, height: 32),
+                  originX: 16, originY: 30, columns: 8)
+canvas.drawSprite(hero, SpriteInfo(x: 200, y: 150, angle: 0.3, scale: 2, index: frame,
+                                   tint: .white, fade: hit, dissolve: 0))
+```
+
+A draw puts the pivot at (x, y), rotates around it by `angle` (radians, clockwise on screen) and
+scales by `scale` on top of the sprite's own. Colours: `rgb * (1 - fade) + tint`, and alpha
+`* (1 - dissolve)`. So `fade: 1, tint: .white` is a white silhouette, `tint` alone brightens,
+and `dissolve` fades the sprite out. Sprites share batches with the rest of the canvas.
+
+### Assets
+
+Files to load at runtime go in an `Assets` folder next to the app's source (exclude it from the
+target: `exclude: ["Assets"]` in Package.swift). Load them by path within it:
+
+```swift
+let assets = Assets(context)                         // in init(context:)
+Task { model.sheet = try await assets.image("ball-sheet.png") }  // or assets.data(_:) for bytes
+```
+
+Natively they come from `$JYNX_ASSETS`, else an `assets` folder next to the executable (copy
+them there to ship), else the source's `Assets` folder (so `swift run` needs no setup). In the
+browser they are fetched from `assets/`, which `Scripts/build-web.sh` fills from the product's
+`Assets` folder. Loading is `async` because the browser only fetches that way; keep loaded
+things in an `@Observable` model and the frame after loading draws them.
 
 ## Apps and frames
 

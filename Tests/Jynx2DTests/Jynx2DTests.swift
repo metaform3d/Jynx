@@ -108,3 +108,46 @@ import JynxCore
         #expect(Font(data: [1, 2, 3, 4]) == nil)
     }
 }
+
+@Suite struct SpriteColorTests {
+    /// What the canvas shader does with a sprite's vertex colours: `t * multiply + add * t.a`,
+    /// on a premultiplied texel t. Returns premultiplied RGBA.
+    func shade(_ info: SpriteInfo, texel t: (r: Double, g: Double, b: Double, a: Double)) -> [Double] {
+        let (m, add) = info.packedColors
+        func c(_ v: UInt32, _ i: Int) -> Double { Double((v >> (8 * UInt32(i))) & 0xFF) / 255 }
+        return [t.r * c(m, 0) + c(add, 0) * t.a, t.g * c(m, 1) + c(add, 1) * t.a,
+                t.b * c(m, 2) + c(add, 2) * t.a, t.a * c(m, 3)]
+    }
+
+    /// The formula, in straight alpha, then premultiplied for comparison.
+    func expected(rgb: [Double], a: Double, tint: [Double], fade: Double, dissolve: Double) -> [Double] {
+        let alpha = a * (1 - dissolve)
+        return rgb.indices.map { (rgb[$0] * (1 - fade) + tint[$0]) * alpha } + [alpha]
+    }
+
+    func close(_ x: [Double], _ y: [Double]) -> Bool {
+        zip(x, y).allSatisfy { abs($0 - $1) < 1.5 / 255 }
+    }
+
+    @Test func defaultsLeaveTheImageAlone() {
+        #expect(close(shade(SpriteInfo(x: 0, y: 0), texel: (0.3, 0.2, 0.1, 0.5)), [0.3, 0.2, 0.1, 0.5]))
+    }
+
+    @Test func matchesTheFormula() {
+        let rgb = [0.8, 0.4, 0.2], a = 0.6, tint = [0.1, 0.3, 0.0]
+        let info = SpriteInfo(x: 0, y: 0, tint: Color(r: tint[0], g: tint[1], b: tint[2]), fade: 0.25, dissolve: 0.5)
+        let texel = (rgb[0] * a, rgb[1] * a, rgb[2] * a, a)  // premultiplied
+        #expect(close(shade(info, texel: texel), expected(rgb: rgb, a: a, tint: tint, fade: 0.25, dissolve: 0.5)))
+    }
+
+    @Test func fullFadeWithWhiteTintIsASilhouette() {
+        let info = SpriteInfo(x: 0, y: 0, tint: .white, fade: 1)
+        #expect(close(shade(info, texel: (0.1, 0.2, 0.05, 0.5)), [0.5, 0.5, 0.5, 0.5]))  // white at the image's alpha
+        #expect(close(shade(info, texel: (0, 0, 0, 0)), [0, 0, 0, 0]))  // transparent pixels stay so
+    }
+
+    @Test func fullDissolveIsInvisible() {
+        let info = SpriteInfo(x: 0, y: 0, tint: .white, dissolve: 1)
+        #expect(close(shade(info, texel: (0.5, 0.5, 0.5, 1)), [0, 0, 0, 0]))
+    }
+}

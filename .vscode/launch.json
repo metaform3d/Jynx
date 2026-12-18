@@ -139,6 +139,26 @@
             "target": "AppViewDemo",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release AppViewDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug SpriteDemo",
+            "target": "SpriteDemo",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug SpriteDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release SpriteDemo",
+            "target": "SpriteDemo",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release SpriteDemo"
         }
     ]
 }
