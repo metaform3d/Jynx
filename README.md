@@ -327,6 +327,7 @@ Closing the window quits.
 ```bash
 Scripts/build-web.sh HelloTriangle         # -> dist/HelloTriangle/, prints wasm size
 Scripts/serve-web.sh HelloTriangle         # http://localhost:8080/
+Scripts/run-web.sh HelloTriangle           # both: build, then serve ([release|debug] [port])
 ```
 
 Web builds use their own build folder (`.build/wasm`), so switching between native and web
