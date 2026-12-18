@@ -63,8 +63,34 @@ public struct AppConfig: Sendable {
     public var height: Int
     /// When frames are drawn. The app can change it later through `FrameScheduler.policy`.
     public var frames: FramePolicy
+    /// Names the app's saved state: its folder natively (`~/.local/share/<id>`), its key prefix
+    /// in the browser's localStorage. Defaults to the title in lower case with dashes
+    /// ("Jynx UI" -> "jynx-ui"); set it explicitly so renaming the app keeps its saves.
+    public var id: String
 
-    public init(title: String = "Jynx", width: Int = 800, height: Int = 600, frames: FramePolicy = .onDemand) {
+    public init(title: String = "Jynx", width: Int = 800, height: Int = 600, frames: FramePolicy = .onDemand,
+                id: String? = nil) {
         self.title = title; self.width = width; self.height = height; self.frames = frames
+        self.id = id ?? AppConfig.slug(title)
+    }
+
+    /// Lower-case letters and digits, with a dash for each run of anything else.
+    public static func slug(_ text: String) -> String {
+        var out = ""
+        for scalar in text.unicodeScalars {
+            if scalar.isASCII, scalar.properties.isAlphabetic || ("0"..."9").contains(scalar) {
+                out.unicodeScalars.append(Unicode.Scalar(UInt8(scalar.value)).lowercasedASCII)
+            } else if !out.isEmpty, !out.hasSuffix("-") {
+                out += "-"
+            }
+        }
+        while out.hasSuffix("-") { out.removeLast() }
+        return out.isEmpty ? "jynx-app" : out
+    }
+}
+
+private extension Unicode.Scalar {
+    var lowercasedASCII: Unicode.Scalar {
+        ("A"..."Z").contains(self) ? Unicode.Scalar(value + 32)! : self
     }
 }

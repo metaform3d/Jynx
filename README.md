@@ -7,7 +7,7 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 
 | Path | What |
 |---|---|
-| `Sources/JynxCore` | Platform-free basics: `FrameScheduler`, input events, `Mat4`/vectors, `Color`, `AppConfig`. No Foundation; re-exports the C library for `sin`, `cos`... |
+| `Sources/JynxCore` | Platform-free basics: `FrameScheduler`, input events, `Mat4`/vectors, `Color`, `AppConfig`, `JSON` (Codable). No Foundation; re-exports the C library for `sin`, `cos`... |
 | `Sources/JynxGPU` | WebGPU-shaped GPU API, held to what WebGL2 can do. `Native/` = wgpu-native; `Web/` = WebGPU or WebGL2, picked at startup. |
 | `Sources/JynxUI` | Retained UI: `Node` tree, stacks, controls, `ForEach`, `ScrollView`, focus, `UIRoot`. Driven by `@Observable` models. |
 | `Sources/Jynx2D` | Immediate-mode 2D: `Canvas` (shapes, paths, images, sprites, text), `Sprite`, `Image` (PNG/JPEG decoding), `Font`, `Path`, `Transform2D`. |
@@ -172,6 +172,36 @@ All three have defaults, so an app whose layers do everything is just an `init`.
 
 `Task { @MainActor in ... }` and `Task.sleep` work on both platforms. Natively, a custom main
 executor (Swift 6.4's experimental `ExecutorFactory`) runs main-actor jobs from the SDL loop.
+
+### Saved state
+
+`Persistent` keeps a `Codable` value between runs: it loads the value when created and saves
+it whenever it changes. It's `@Observable`, so UI and drawing that read it update.
+
+```swift
+struct Settings: Codable { var volume = 0.8; var darkMode = false }
+
+let settings = Persistent("settings", default: Settings())  // keep it: it saves while it lives
+settings.volume = 0.5                                        // members read and write directly
+Slider(value: Binding(settings, \.volume))                   // and bind
+settings.reset()                                             // back to the default
+```
+
+- Where: natively `~/.local/share/<id>/<key>.json` (`$XDG_DATA_HOME`, or `$JYNX_STATE_DIR` to
+  override); in the browser, localStorage key `<id>/<key>`. `id` is `AppConfig.id`, which
+  defaults to the title in lower case with dashes ("Jynx UI" -> `jynx-ui`); set it so a
+  rename keeps old saves.
+- When: changes made in one turn of the main actor are written together, only if the text
+  differs, with files replaced whole. What's still pending is saved when the app quits, or
+  when the page is hidden. `SavedState.saveAll()` saves it on demand.
+- Changing the type: text that no longer decodes is moved aside to `<key>.unreadable` and the
+  value starts from the default. Use `decodeIfPresent` in `init(from:)` for new properties.
+- A struct is simplest. An `@Observable` class also works if its `encode(to:)` reads the
+  properties themselves. Synthesized Codable with `_name` keys reads the macro's storage,
+  which isn't observed, so changes go unsaved. `UIDemo` keeps its list and settings in a
+  struct and the draft text in its model.
+- `SavedState.store` is a `StateStore`; replace it (with `MemoryStateStore()` in tests, say)
+  before making any `Persistent`, or pass `store:` to one.
 
 ## Layers and input
 

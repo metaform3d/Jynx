@@ -1,51 +1,66 @@
 import Jynx
 import Observation
 
-@Observable @MainActor
-final class Task_: Identifiable {
+struct TodoItem: Codable, Identifiable {
     let id: Int
     var title: String
     var done = false
+}
 
-    init(id: Int, title: String, done: Bool = false) {
-        self.id = id; self.title = title; self.done = done
+/// Everything saved between runs. A plain Codable struct: `Persistent` sees any change to it.
+struct SavedTodos: Codable {
+    var tasks: [TodoItem] = []
+    var hideDone = false
+    var zoom = 1.0
+    var darkMode = false
+    var nextID = 0
+
+    /// The first run's list.
+    static var starter: SavedTodos {
+        var saved = SavedTodos()
+        for (title, done) in [("Write the JynxUI node tree", true), ("Type a task in the field above", false),
+                              ("Press Tab to move between controls", false),
+                              ("A long task title wraps onto more than one line when the window is too narrow to fit it", false)] {
+            saved.add(title, done: done)
+        }
+        return saved
+    }
+
+    mutating func add(_ title: String, done: Bool = false) {
+        tasks.append(TodoItem(id: nextID, title: title, done: done))
+        nextID += 1
     }
 }
 
 @Observable @MainActor
 final class TodoModel {
-    var tasks: [Task_] = []
-    var draft = ""
-    var hideDone = false
-    var zoom = 1.0
-    var darkMode = false
-    private var nextID = 0
+    /// Loaded from the last run (~/.local/share/jynx-ui/todo.json natively, localStorage in the
+    /// browser), and saved again whenever it changes.
+    let saved = Persistent("todo", default: SavedTodos.starter)
+    var draft = ""  // not saved
 
-    init() {
-        for (title, done) in [("Write the JynxUI node tree", true), ("Type a task in the field above", false),
-                              ("Press Tab to move between controls", false),
-                              ("A long task title wraps onto more than one line when the window is too narrow to fit it", false)] {
-            add(title, done: done)
-        }
-    }
+    var visibleTasks: [TodoItem] { saved.hideDone ? saved.tasks.filter { !$0.done } : saved.tasks }
+    var remaining: Int { saved.tasks.filter { !$0.done }.count }
 
-    var visibleTasks: [Task_] { hideDone ? tasks.filter { !$0.done } : tasks }
-    var remaining: Int { tasks.filter { !$0.done }.count }
+    func isDone(_ id: Int) -> Bool { saved.tasks.first { $0.id == id }?.done ?? false }
 
-    func add(_ title: String, done: Bool = false) {
-        let title = title.trimmingSpaces
-        guard !title.isEmpty else { return }
-        tasks.append(Task_(id: nextID, title: title, done: done))
-        nextID += 1
+    /// Rows are built once per task id, so they look the current state up by id.
+    func doneBinding(_ id: Int) -> Binding<Bool> {
+        Binding(get: { self.isDone(id) },
+                set: { done in
+                    if let index = self.saved.tasks.firstIndex(where: { $0.id == id }) { self.saved.tasks[index].done = done }
+                })
     }
 
     func addDraft() {
-        add(draft)
+        let title = draft.trimmingSpaces
+        guard !title.isEmpty else { return }
+        saved.value.add(title)
         draft = ""
     }
 
-    func remove(_ task: Task_) { tasks.removeAll { $0 === task } }
-    func clearDone() { tasks.removeAll { $0.done } }
+    func remove(_ id: Int) { saved.tasks.removeAll { $0.id == id } }
+    func clearDone() { saved.tasks.removeAll { $0.done } }
 }
 
 extension String {
@@ -57,13 +72,14 @@ extension String {
 /// JynxUI tour: a to-do list with a text field, buttons, checkboxes, a switch, a slider,
 /// a scrolling keyed list, custom drawing, a theme switch, and a footer that rearranges
 /// itself (SizeSelector) when the window is too narrow for one row. All updates come from the
-/// @Observable model; frames are drawn only when something changes.
+/// @Observable model; frames are drawn only when something changes. The list and settings are
+/// saved between runs (`Persistent`).
 @main
 struct UIDemo: App {
     static let config = AppConfig(title: "Jynx UI", width: 560, height: 680, frames: .onDemand)
 
     init(context: AppContext) {
-        let model = TodoModel()
+        let model = TodoModel()  // kept alive by the UI closures, and with it the saved state
         let ui = UILayer(context: context) {
             VStack(spacing: 14) {
                 HStack {
@@ -71,7 +87,7 @@ struct UIDemo: App {
                     Spacer()
                     CanvasView(width: 34, height: 34) { canvas, r in
                         // Progress ring: share of tasks done.
-                        let total = model.tasks.count, done = total - model.remaining
+                        let total = model.saved.tasks.count, done = total - model.remaining
                         let cx = r.x + r.width / 2, cy = r.y + r.height / 2
                         canvas.strokeCircle(x: cx, y: cy, radius: 13, color: Color(hex: 0x8890A0, alpha: 0.3), lineWidth: 4)
                         if done > 0 {
@@ -92,11 +108,11 @@ struct UIDemo: App {
                 ScrollView {
                     ForEach({ model.visibleTasks }, id: \.id, spacing: 8) { task in
                         HStack(spacing: 12) {
-                            Toggle(isOn: Binding(task, \.done))
+                            Toggle(isOn: model.doneBinding(task.id))
                             Label { task.title }
-                                .foreground { theme in task.done ? theme.mutedText : theme.text }
+                                .foreground { theme in model.isDone(task.id) ? theme.mutedText : theme.text }
                                 .wrap().flex()
-                            Button("Delete", style: .plain) { model.remove(task) }
+                            Button("Delete", style: .plain) { model.remove(task.id) }
                         }
                         .padding(horizontal: 12, vertical: 8)
                         .background(\.surface, cornerRadius: 10)  // a theme colour: follows the Dark switch
@@ -112,31 +128,31 @@ struct UIDemo: App {
                 // One row when it fits; on a phone, the button goes under the switches.
                 SizeSelector {
                     HStack(spacing: 16) {
-                        Toggle("Hide finished", isOn: Binding(model, \.hideDone), style: .switch)
-                        Toggle("Dark", isOn: Binding(model, \.darkMode), style: .switch)
+                        Toggle("Hide finished", isOn: Binding(model.saved, \.hideDone), style: .switch)
+                        Toggle("Dark", isOn: Binding(model.saved, \.darkMode), style: .switch)
                         Spacer()
                         Button("Clear finished", style: .secondary) { model.clearDone() }
-                            .disabled { model.remaining == model.tasks.count }
+                            .disabled { model.remaining == model.saved.tasks.count }
                     }
                     VStack(spacing: 10) {
                         HStack(spacing: 16) {
-                            Toggle("Hide finished", isOn: Binding(model, \.hideDone), style: .switch)
-                            Toggle("Dark", isOn: Binding(model, \.darkMode), style: .switch)
+                            Toggle("Hide finished", isOn: Binding(model.saved, \.hideDone), style: .switch)
+                            Toggle("Dark", isOn: Binding(model.saved, \.darkMode), style: .switch)
                         }
                         Button("Clear finished", style: .secondary) { model.clearDone() }
-                            .disabled { model.remaining == model.tasks.count }
+                            .disabled { model.remaining == model.saved.tasks.count }
                     }
                 }
                 HStack(spacing: 12) {
                     Label("Zoom")
-                    Slider(value: Binding(model, \.zoom), in: 0.75...1.5, step: 0.05).flex()
-                    Label { "\(Int((model.zoom * 100).rounded()))%" }.frame(width: 44).textAlign(.right)
+                    Slider(value: Binding(model.saved, \.zoom), in: 0.75...1.5, step: 0.05).flex()
+                    Label { "\(Int((model.saved.zoom * 100).rounded()))%" }.frame(width: 44).textAlign(.right)
                 }
             }
             .padding(20)
         }
-        ui.zoom = { model.zoom }
-        ui.theme = { model.darkMode ? .dark : .light }  // swapping it relayouts and redraws everything
+        ui.zoom = { model.saved.zoom }
+        ui.theme = { model.saved.darkMode ? .dark : .light }  // swapping it relayouts and redraws everything
         context.addLayer(ui)  // input, layout and drawing need nothing more from the app
     }
 }

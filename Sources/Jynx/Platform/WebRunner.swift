@@ -9,6 +9,7 @@ import JynxGPU
 enum PlatformRunner {
     static func run<A: App>(_ type: A.Type) {
         JavaScriptEventLoop.installGlobalExecutor()
+        SavedState.appID = A.config.id
         Task { @MainActor in
             do {
                 try await start(type)
@@ -140,6 +141,9 @@ final class WebLoop<A: App> {
         listen(JSObject.global, "keyup") { [self] e in send(.keyUp(Key(code: e.code.string ?? "Unknown"))) }
         listen(JSObject.global, "blur") { [self] _ in send(.focusLost) }
         listen(JSObject.global, "focus") { [self] _ in send(.focusGained) }
+        // The page may be closed or discarded after either of these, without another chance to save.
+        listen(JSObject.global, "pagehide") { _ in SavedState.saveAll() }
+        listen(JSObject.global.document.object!, "visibilitychange") { _ in SavedState.saveAll() }
 
         let resized = JSClosure { [self] _ in
             MainActor.assumeIsolated {

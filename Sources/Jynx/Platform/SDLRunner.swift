@@ -9,6 +9,8 @@ enum PlatformRunner {
     static func run<A: App>(_ type: A.Type) {
         installMainExecutor()  // before any Task exists
         repairLaunchEnvironment()
+        SavedState.appID = A.config.id
+        defer { SavedState.saveAll() }  // changes still waiting for their save task
         guard SDL_Init(SDL_INIT_VIDEO) else {
             print("Jynx: SDL_Init failed: \(String(cString: SDL_GetError()))")
             return
