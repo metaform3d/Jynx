@@ -16,7 +16,7 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 | `Plugins/JynxShaders`, `Sources/JynxShaderTool` | Build plugin: each `.wgsl` file becomes `ShaderSource.<name>`, with GLSL for WebGL2 made by naga. |
 | `Sources/Jynx` | `App` protocol, layers and input routing (`Layer`, `UILayer`, `AppView`), and the run loops: `Platform/SDLRunner.swift` (native), `Platform/WebRunner.swift` (browser), `Platform/SDLMainExecutor.swift` (main-actor tasks natively). |
 | `Sources/CWGPU`, `Sources/CSDL3` | C module maps for wgpu-native and SDL3. |
-| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in a UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`). |
+| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in an adaptive UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`). |
 | `Tests/` | Unit tests (`swift test`). |
 | `Web/index.html` | Page template for browser builds. |
 | `Scripts/` | Build, run and serve scripts. |
@@ -301,6 +301,15 @@ HStack {
 - Changing content: `ForEach` (keyed by id: rows keep their state), `Dynamic` (rebuilds when
   what it reads changes), `.hidden(when:)`, `.disabled(when:)`. The builder itself runs once,
   so a plain `if` inside it is decided at creation.
+- Adapting to the space: `SizeSelector { wideLayout(); narrowLayout() }` shows the first option
+  that fits the space it is given (so it works inside panels and `AppView`s, not only for the
+  window), or picks by breakpoints (`.minWidths([900, 600])`) or a closure (`.custom { size in … }`).
+  Sizes are in points. `hysteresis` (16 points of width by default) stops it flickering at a
+  boundary. Each option is built once and kept, so switching back restores its state; focus in
+  the option being hidden is dropped.
+  Options can't share nodes (a node has one parent), so put a node that must not be duplicated,
+  such as an `AppView` running an app, in a `Slot(node)` in each option: the slot being laid out
+  holds it, so it moves between layouts instead of being rebuilt (see `AppViewDemo`).
 - Colours: `.background(\.surface)` and `.foreground(\.mutedText)` take theme colours, which
   follow `UILayer.theme` (`.light`, `.dark`, or your own `Theme`).
 - Input: hover, press and click; Tab / Shift-Tab move keyboard focus (scrolling it into

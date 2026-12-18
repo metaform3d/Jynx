@@ -365,3 +365,99 @@ final class Probe: Node {
         #expect(!root.blocksPointer(x: 150, y: 150))
     }
 }
+
+@MainActor
+@Suite struct SizeSelectorTests {
+    /// Wide: two 300-point panes side by side (needs 600). Narrow: the same sizes stacked.
+    func make(_ rule: SizeSelector.Rule = .firstFit) -> (UIRoot, SizeSelector, wide: Node, narrow: Node) {
+        let wide = HStack(spacing: 0, children: [Node().frame(width: 300, height: 40), Node().frame(width: 300, height: 40)])
+        let narrow = VStack(spacing: 0, children: [Node().frame(width: 300, height: 40), Node().frame(width: 300, height: 40)])
+        let selector = SizeSelector(rule) { wide; narrow }
+        return (UIRoot(content: VStack { selector }), selector, wide, narrow)
+    }
+
+    @Test func firstFitPrefersTheEarlierOptionWhenItFits() {
+        let (root, selector, wide, narrow) = make()
+        root.layout(width: 800, height: 400)
+        #expect(selector.selection == 0 && wide.parent === selector)
+        root.layout(width: 500, height: 400)
+        #expect(selector.selection == 1 && narrow.parent === selector && wide.parent == nil)
+        #expect(selector.frame.height == 80)  // measured as the option shown
+    }
+
+    @Test func hysteresisNeedsSpareRoomToMoveUp() {
+        let (root, selector, _, _) = make()
+        root.layout(width: 500, height: 400)
+        #expect(selector.selection == 1)
+        root.layout(width: 605, height: 400)   // the wide one fits, but not with 16 to spare
+        #expect(selector.selection == 1)
+        root.layout(width: 620, height: 400)
+        #expect(selector.selection == 0)
+        root.layout(width: 601, height: 400)   // staying needs no spare room
+        #expect(selector.selection == 0)
+        root.layout(width: 590, height: 400)
+        #expect(selector.selection == 1)
+    }
+
+    @Test func optionsKeepTheirNodesAndDropFocus() {
+        let model = Model()
+        let field = TextField(text: Binding(model, \.name))
+        let wide = HStack { field.frame(width: 700) }
+        let narrow = Label { "Hello, \(model.name)" }
+        let selector = SizeSelector { wide; narrow }
+        let root = UIRoot(content: VStack { selector })
+        root.layout(width: 800, height: 400)
+        root.focus(field)
+        #expect(field.isFocused)
+
+        model.name = "Ada"                    // read by the hidden option: it is prepared anyway
+        root.layout(width: 400, height: 400)
+        #expect(root.focused == nil && !field.isFocused)
+        #expect(narrow.text == "Hello, Ada")
+        root.layout(width: 800, height: 400)
+        #expect(selector.children.first === wide && field.parent === wide)  // the same nodes come back
+    }
+
+    @Test func breakpointsPickByWidthWithHysteresis() {
+        func pick(_ width: Double, current: Int) -> Int {
+            SizeSelector.breakpointPick(width: width, minWidths: [900, 600], current: current, hysteresis: 16, count: 3)
+        }
+        #expect(pick(1000, current: 2) == 0)
+        #expect(pick(700, current: 2) == 1)
+        #expect(pick(500, current: 0) == 2)
+        #expect(pick(610, current: 2) == 2)   // within the margin: stay
+        #expect(pick(905, current: 1) == 1)
+        #expect(pick(901, current: 0) == 0)   // staying needs no margin
+    }
+
+    @Test func customRuleIsClamped() {
+        let (root, selector, _, _) = make(.custom { $0.width > 700 ? 0 : 5 })
+        root.layout(width: 800, height: 400)
+        #expect(selector.selection == 0)
+        root.layout(width: 650, height: 400)  // fits, but the rule says otherwise (5, clamped to 1)
+        #expect(selector.selection == 1)
+    }
+}
+
+@MainActor
+@Suite struct SlotTests {
+    @Test func theLaidOutSlotHoldsTheNode() {
+        let shared = Node().frame(height: 50)
+        let wideSlot = Slot(shared).flex(), narrowSlot = Slot(shared)
+        let selector = SizeSelector(.minWidths([600])) {
+            HStack(spacing: 0, children: [Node().frame(width: 200), wideSlot])
+            VStack(spacing: 0, children: [narrowSlot, Node().frame(height: 30)])
+        }
+        let root = UIRoot(content: VStack { selector })
+        root.layout(width: 800, height: 400)
+        #expect(shared.parent === wideSlot && wideSlot.children.count == 1)
+        #expect(shared.frame == Rect(x: 200, y: 0, width: 600, height: 50))
+
+        root.layout(width: 400, height: 400)
+        #expect(shared.parent === narrowSlot && wideSlot.children.isEmpty)
+        #expect(shared.frame == Rect(x: 0, y: 0, width: 400, height: 50))
+
+        root.layout(width: 800, height: 400)
+        #expect(shared.parent === wideSlot && narrowSlot.children.isEmpty)
+    }
+}

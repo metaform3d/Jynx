@@ -55,7 +55,8 @@ extension String {
 }
 
 /// JynxUI tour: a to-do list with a text field, buttons, checkboxes, a switch, a slider,
-/// a scrolling keyed list, custom drawing, and a theme switch. All updates come from the
+/// a scrolling keyed list, custom drawing, a theme switch, and a footer that rearranges
+/// itself (SizeSelector) when the window is too narrow for one row. All updates come from the
 /// @Observable model; frames are drawn only when something changes.
 @main
 struct UIDemo: App {
@@ -108,12 +109,23 @@ struct UIDemo: App {
 
                 Divider()
 
-                HStack(spacing: 16) {
-                    Toggle("Hide finished", isOn: Binding(model, \.hideDone), style: .switch)
-                    Toggle("Dark", isOn: Binding(model, \.darkMode), style: .switch)
-                    Spacer()
-                    Button("Clear finished", style: .secondary) { model.clearDone() }
-                        .disabled { model.remaining == model.tasks.count }
+                // One row when it fits; on a phone, the button goes under the switches.
+                SizeSelector {
+                    HStack(spacing: 16) {
+                        Toggle("Hide finished", isOn: Binding(model, \.hideDone), style: .switch)
+                        Toggle("Dark", isOn: Binding(model, \.darkMode), style: .switch)
+                        Spacer()
+                        Button("Clear finished", style: .secondary) { model.clearDone() }
+                            .disabled { model.remaining == model.tasks.count }
+                    }
+                    VStack(spacing: 10) {
+                        HStack(spacing: 16) {
+                            Toggle("Hide finished", isOn: Binding(model, \.hideDone), style: .switch)
+                            Toggle("Dark", isOn: Binding(model, \.darkMode), style: .switch)
+                        }
+                        Button("Clear finished", style: .secondary) { model.clearDone() }
+                            .disabled { model.remaining == model.tasks.count }
+                    }
                 }
                 HStack(spacing: 12) {
                     Label("Zoom")
