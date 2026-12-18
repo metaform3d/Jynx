@@ -1,0 +1,109 @@
+/// Input delivered to an app, a layer or a UI node. Positions are in the receiver's own
+/// coordinates: origin at its top left, in drawable pixels for apps and layers (matching
+/// `GPUFrame.width` / `height`) and in points for UI nodes. Whoever passes an event on
+/// moves it into the receiver's coordinates, so nothing needs to know where it sits in the window.
+public enum InputEvent: Sendable {
+    case pointerDown(PointerEvent)
+    case pointerUp(PointerEvent)
+    /// The pointer moved. `button` is `.primary` while the primary button is held.
+    case pointerMove(PointerEvent)
+    /// The pointer came over the receiver (or over the part of it not covered by something
+    /// in front). A `pointerMove` at the same position follows.
+    case pointerEnter(PointerEvent)
+    /// The pointer left the receiver, or is now over something in front of it.
+    case pointerExit
+    case keyDown(Key)
+    case keyUp(Key)
+    /// Typed text (after keyboard layout and dead keys), separate from `keyDown`.
+    case text(String)
+    /// Mouse wheel or touchpad scrolling at a position.
+    case scroll(ScrollEvent)
+    /// The receiver now gets keyboard input.
+    case focusGained
+    /// The receiver no longer gets keyboard input (another part of the window was clicked,
+    /// or the window lost focus). Keys held now may never send `keyUp`: forget them here.
+    case focusLost
+
+    /// The pointer position, for events that have one.
+    public var position: (x: Double, y: Double)? {
+        switch self {
+        case .pointerDown(let p), .pointerUp(let p), .pointerMove(let p), .pointerEnter(let p): return (p.x, p.y)
+        case .scroll(let s): return (s.x, s.y)
+        default: return nil
+        }
+    }
+
+    /// The same event in coordinates offset by (`x`, `y`) and then multiplied by `scale`:
+    /// a position p becomes (p - origin) * scale. Scroll distances are scaled too.
+    public func converted(originX x: Double, originY y: Double, scale: Double = 1) -> InputEvent {
+        func map(_ p: PointerEvent) -> PointerEvent {
+            PointerEvent(x: (p.x - x) * scale, y: (p.y - y) * scale, button: p.button)
+        }
+        switch self {
+        case .pointerDown(let p): return .pointerDown(map(p))
+        case .pointerUp(let p): return .pointerUp(map(p))
+        case .pointerMove(let p): return .pointerMove(map(p))
+        case .pointerEnter(let p): return .pointerEnter(map(p))
+        case .scroll(let s):
+            return .scroll(ScrollEvent(x: (s.x - x) * scale, y: (s.y - y) * scale, dx: s.dx * scale, dy: s.dy * scale))
+        default: return self
+        }
+    }
+}
+
+/// Scrolling. Positive `dy` means "move towards the end": scroll down.
+public struct ScrollEvent: Sendable {
+    /// Pointer position.
+    public var x: Double
+    public var y: Double
+    /// How far to scroll the content.
+    public var dx: Double
+    public var dy: Double
+
+    public init(x: Double, y: Double, dx: Double, dy: Double) {
+        self.x = x; self.y = y; self.dx = dx; self.dy = dy
+    }
+}
+
+public struct PointerEvent: Sendable {
+    public var x: Double
+    public var y: Double
+    public var button: PointerButton
+
+    public init(x: Double, y: Double, button: PointerButton) {
+        self.x = x; self.y = y; self.button = button
+    }
+}
+
+public enum PointerButton: Sendable, Hashable {
+    case none, primary, secondary, middle
+    case other(Int)
+}
+
+/// A physical key, named like the browser's `KeyboardEvent.code` ("KeyA", "Space", "ArrowLeft").
+/// It identifies the key's position, not the character typed: typed text arrives as `InputEvent.text`.
+public struct Key: Hashable, Sendable, CustomStringConvertible {
+    public let code: String
+    public init(code: String) { self.code = code }
+    public var description: String { code }
+
+    public static let space = Key(code: "Space")
+    public static let enter = Key(code: "Enter")
+    public static let escape = Key(code: "Escape")
+    public static let tab = Key(code: "Tab")
+    public static let backspace = Key(code: "Backspace")
+    public static let delete = Key(code: "Delete")
+    public static let home = Key(code: "Home")
+    public static let end = Key(code: "End")
+    public static let shiftLeft = Key(code: "ShiftLeft")
+    public static let shiftRight = Key(code: "ShiftRight")
+    public static let arrowLeft = Key(code: "ArrowLeft")
+    public static let arrowRight = Key(code: "ArrowRight")
+    public static let arrowUp = Key(code: "ArrowUp")
+    public static let arrowDown = Key(code: "ArrowDown")
+
+    /// "A"..."Z" -> "KeyA"..."KeyZ".
+    public static func letter(_ letter: Character) -> Key { Key(code: "Key\(letter.uppercased())") }
+    /// 0...9 -> "Digit0"..."Digit9".
+    public static func digit(_ digit: Int) -> Key { Key(code: "Digit\(digit)") }
+}

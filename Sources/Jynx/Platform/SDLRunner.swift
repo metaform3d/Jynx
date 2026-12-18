@@ -1,0 +1,206 @@
+// Native run loop: SDL3 window and events, wgpu-native for drawing.
+#if os(Linux)
+import CSDL3
+import JynxCore
+import JynxGPU
+
+@MainActor
+enum PlatformRunner {
+    static func run<A: App>(_ type: A.Type) {
+        installMainExecutor()  // before any Task exists
+        repairLaunchEnvironment()
+        guard SDL_Init(SDL_INIT_VIDEO) else {
+            print("Jynx: SDL_Init failed: \(String(cString: SDL_GetError()))")
+            return
+        }
+        defer { SDL_Quit() }
+        SDLMainExecutor.shared.attach(wakeEventType: SDL_RegisterEvents(1))
+
+        let config = A.config
+        // SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY (their SDL_UINT64_C macros don't import).
+        let flags: SDL_WindowFlags = 0x20 | 0x2000
+        guard let window = SDL_CreateWindow(config.title, Int32(config.width), Int32(config.height), flags) else {
+            print("Jynx: SDL_CreateWindow failed: \(String(cString: SDL_GetError()))")
+            return
+        }
+        defer { SDL_DestroyWindow(window) }
+
+        do {
+            try loop(type, window: window)
+        } catch {
+            print("Jynx: \(error)")
+        }
+    }
+
+    private static func loop<A: App>(_ type: A.Type, window: OpaquePointer) throws {
+        var pixelWidth: Int32 = 0, pixelHeight: Int32 = 0
+        SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight)
+        let gpu = try GPUContext(source: surfaceSource(window), width: Int(pixelWidth), height: Int(pixelHeight))
+        if let path = getenv("JYNX_CAPTURE") { gpu.capturePath = String(cString: path) }  // save the first frame
+        let frames = FrameScheduler(policy: A.config.frames)
+        let context = AppContext(gpu: gpu, frames: frames, width: Int(pixelWidth), height: Int(pixelHeight))
+        context.displayScale = Double(SDL_GetWindowDisplayScale(window))
+        _ = SDL_StartTextInput(window)  // deliver typed text as SDL_EVENT_TEXT_INPUT
+        let root = try AppLayer(context: context) { try A(context: $0) }
+        let executor = SDLMainExecutor.shared
+        var clock = FrameClock()
+        var limits = RunLimits()
+        var event = SDL_Event()
+
+        while true {
+            executor.drain()
+            if frames.needsFrame {
+                // A frame is due: take whatever input is waiting, then draw.
+                while SDL_PollEvent(&event) {
+                    if !handle(event, root: root, window: window) { return limits.report() }
+                }
+            } else if SDL_WaitEventTimeout(&event, limits.waitTimeoutMs()) {
+                // Idle: sleep until input, a window event, or a main-actor job (which posts a wake event).
+                repeat {
+                    if !handle(event, root: root, window: window) { return limits.report() }
+                } while SDL_PollEvent(&event)
+            }
+            executor.drain()
+            if limits.reached { return limits.report() }
+
+            if frames.needsFrame {
+                let time = clock.tick(now: Double(SDL_GetTicksNS()) / 1e9)
+                // Presenting with vsync (FIFO) paces this loop while frames keep coming.
+                if renderWindowFrame(root, time: time) { limits.framesDrawn += 1 }
+            }
+        }
+    }
+
+    /// Returns false to quit.
+    private static func handle<A: App>(_ event: SDL_Event, root: AppLayer<A>, window: OpaquePointer) -> Bool {
+        let context = root.context, gpu = context.gpu, frames = context.frames
+        func send(_ event: InputEvent) { _ = root.handle(event) }
+        let scale = Double(SDL_GetWindowPixelDensity(window))
+        switch SDL_EventType(event.type) {
+        case SDL_EVENT_QUIT:
+            return false
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            gpu.resize(width: Int(event.window.data1), height: Int(event.window.data2))
+            frames.requestFrame()
+        case SDL_EVENT_WINDOW_EXPOSED:
+            frames.requestFrame()
+        case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+            context.displayScale = Double(SDL_GetWindowDisplayScale(window))
+            frames.requestFrame()
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            send(.pointerExit)
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            send(.focusGained)
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            send(.focusLost)
+        case SDL_EVENT_TEXT_INPUT:
+            if let text = event.text.text { send(.text(String(cString: text))) }
+        case SDL_EVENT_MOUSE_WHEEL:
+            // A wheel notch is about three 16-point lines. SDL's y is positive away from the user.
+            let flip: Float = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1
+            let step = 48 * scale
+            send(.scroll(ScrollEvent(
+                x: Double(event.wheel.mouse_x) * scale, y: Double(event.wheel.mouse_y) * scale,
+                dx: Double(event.wheel.x * flip) * step, dy: Double(-event.wheel.y * flip) * step)))
+        case SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP:
+            let pointer = PointerEvent(
+                x: Double(event.button.x) * scale, y: Double(event.button.y) * scale,
+                button: pointerButton(Int(event.button.button)))
+            send(event.type == SDL_EVENT_MOUSE_BUTTON_DOWN.rawValue ? .pointerDown(pointer) : .pointerUp(pointer))
+        case SDL_EVENT_MOUSE_MOTION:
+            let pressed = event.motion.state & 1 != 0  // SDL_BUTTON_LMASK
+            send(.pointerMove(PointerEvent(
+                x: Double(event.motion.x) * scale, y: Double(event.motion.y) * scale,
+                button: pressed ? .primary : .none)))
+        case SDL_EVENT_KEY_DOWN:
+            send(.keyDown(key(scancode: event.key.scancode.rawValue)))
+        case SDL_EVENT_KEY_UP:
+            send(.keyUp(key(scancode: event.key.scancode.rawValue)))
+        default:
+            break  // includes the executor's wake event: its only job is to end the wait
+        }
+        return true
+    }
+
+    private static func pointerButton(_ sdlButton: Int) -> PointerButton {
+        switch sdlButton {
+        case 1: return .primary    // SDL_BUTTON_LEFT
+        case 2: return .middle     // SDL_BUTTON_MIDDLE
+        case 3: return .secondary  // SDL_BUTTON_RIGHT
+        default: return .other(sdlButton)
+        }
+    }
+
+    /// SDL scancode -> browser-style `KeyboardEvent.code` name (USB HID usage numbers).
+    private static func key(scancode: UInt32) -> Key {
+        let s = Int(scancode)
+        switch s {
+        case 4...29: return Key(code: "Key" + String(UnicodeScalar(UInt8(65 + s - 4))))
+        case 30...38: return Key(code: "Digit\(s - 29)")
+        case 39: return Key(code: "Digit0")
+        case 58...69: return Key(code: "F\(s - 57)")
+        default: break
+        }
+        let names: [Int: String] = [
+            40: "Enter", 41: "Escape", 42: "Backspace", 43: "Tab", 44: "Space",
+            45: "Minus", 46: "Equal", 47: "BracketLeft", 48: "BracketRight", 49: "Backslash",
+            51: "Semicolon", 52: "Quote", 53: "Backquote", 54: "Comma", 55: "Period", 56: "Slash",
+            73: "Insert", 74: "Home", 75: "PageUp", 76: "Delete", 77: "End", 78: "PageDown",
+            79: "ArrowRight", 80: "ArrowLeft", 81: "ArrowDown", 82: "ArrowUp",
+            224: "ControlLeft", 225: "ShiftLeft", 226: "AltLeft", 227: "MetaLeft",
+            228: "ControlRight", 229: "ShiftRight", 230: "AltRight", 231: "MetaRight",
+        ]
+        return Key(code: names[s] ?? "Unknown")
+    }
+
+    /// The native window handles wgpu needs, for whichever video driver SDL picked.
+    private static func surfaceSource(_ window: OpaquePointer) throws -> SurfaceSource {
+        let props = SDL_GetWindowProperties(window)
+        let driver = String(cString: SDL_GetCurrentVideoDriver())
+        switch driver {
+        case "wayland":
+            if let display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nil),
+               let surface = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nil) {
+                return .wayland(display: display, surface: surface)
+            }
+        case "x11":
+            if let display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nil) {
+                let window = SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0)
+                return .xlib(display: display, window: UInt64(window))
+            }
+        default:
+            break
+        }
+        throw GPUError.unavailable("unsupported SDL video driver '\(driver)'")
+    }
+}
+
+/// For automated runs: JYNX_FRAME_LIMIT=N quits after N drawn frames,
+/// JYNX_RUN_SECONDS=S quits after S seconds. Either one prints a summary on exit.
+private struct RunLimits {
+    let frameLimit = SDL_getenv("JYNX_FRAME_LIMIT").flatMap { Int(String(cString: $0)) }
+    let seconds = SDL_getenv("JYNX_RUN_SECONDS").flatMap { Double(String(cString: $0)) }
+    let start = SDL_GetTicksNS()
+    var framesDrawn = 0
+
+    var elapsed: Double { Double(SDL_GetTicksNS() - start) / 1e9 }
+
+    var reached: Bool {
+        if let frameLimit, framesDrawn >= frameLimit { return true }
+        if let seconds, elapsed >= seconds { return true }
+        return false
+    }
+
+    /// How long an idle loop may sleep: forever, or until the time limit.
+    func waitTimeoutMs() -> Int32 {
+        guard let seconds else { return -1 }
+        return Int32(max(0, (seconds - elapsed) * 1000).rounded(.up))
+    }
+
+    func report() {
+        guard frameLimit != nil || seconds != nil else { return }
+        let elapsed = self.elapsed
+        print("Jynx: drew \(framesDrawn) frames in \(elapsed) s (\(Int(Double(framesDrawn) / elapsed)) fps)")
+    }
+}
+#endif

@@ -1,0 +1,4 @@
+.build/
+dist/
+Vendor/wgpu-native/
+.swiftpm/

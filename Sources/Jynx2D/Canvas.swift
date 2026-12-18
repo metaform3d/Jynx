@@ -1,0 +1,415 @@
+import JynxCore
+import JynxGPU
+
+/// Immediate-mode 2D drawing: shapes, paths, images and text, batched into few draw calls.
+///
+/// Record drawing during `App.draw`, then draw it all inside a render pass:
+///
+///     canvas.fillRect(x: 10, y: 10, width: 100, height: 50, color: .white)
+///     canvas.fillText("Hello", x: 20, y: 40, size: 18, color: .black)
+///     frame.renderPass(clear: .black) { pass in canvas.render(in: pass) }
+///
+/// Coordinates are target pixels (the same as `PointerEvent`), origin top-left, y down,
+/// changed by `translate`, `scale` and `rotate`. Edges are anti-aliased. Later drawing goes
+/// on top of earlier drawing. Works in passes with or without a depth buffer (it ignores depth).
+public final class Canvas {
+    public let gpu: GPUContext
+
+    /// Current transform from canvas coordinates to target pixels.
+    public var transform = Transform2D.identity
+    /// Current clip rectangle in target pixels, if any.
+    public private(set) var clipRect: Rect?
+    private var stack: [(Transform2D, Rect?)] = []
+
+    // Recording.
+    private var mesh = Mesh()
+    private struct Batch {
+        let texture: GPUTexture
+        let scissor: PixelRect?
+        let firstIndex: Int
+        var indexCount: Int
+    }
+    private var batches: [Batch] = []
+    private let atlas: GlyphAtlas
+
+    // GPU resources.
+    private let sampler: Sampler
+    private let uniforms: GPUBuffer
+    /// Index 0: for passes without depth; 1: with depth.
+    private var pipelines: [RenderPipeline?] = [nil, nil]
+    private var uniformGroups: [BindGroup?] = [nil, nil]
+    private final class TextureGroup {
+        weak var texture: GPUTexture?
+        let group: BindGroup
+        init(texture: GPUTexture, group: BindGroup) { self.texture = texture; self.group = group }
+    }
+    private var textureGroups: [[ObjectIdentifier: TextureGroup]] = [[:], [:]]
+    private var vertexBuffer: GPUBuffer
+    private var indexBuffer: GPUBuffer
+    /// Several `render` calls in one frame append to the buffers: writes all land before the
+    /// frame's drawing, so a later render must not overwrite what an earlier one drew from.
+    private var frame = -1
+    private var vertexOffset = 0
+    private var indexOffset = 0
+    /// Buffers and textures this frame drew with, kept until the next frame is under way.
+    private var keepAlive: [AnyObject] = []
+
+    public init(gpu: GPUContext) {
+        self.gpu = gpu
+        atlas = GlyphAtlas(gpu: gpu)
+        sampler = gpu.makeSampler(SamplerDescriptor(magFilter: .linear, minFilter: .linear))
+        uniforms = gpu.makeBuffer(size: 16, usage: [.uniform, .copyDst], label: "canvas uniforms")
+        vertexBuffer = gpu.makeBuffer(size: 1 << 16, usage: [.vertex, .copyDst], label: "canvas vertices")
+        indexBuffer = gpu.makeBuffer(size: 1 << 15, usage: [.index, .copyDst], label: "canvas indices")
+    }
+
+    // MARK: State
+
+    /// Saves the transform and clip; `restore()` brings them back.
+    public func save() {
+        stack.append((transform, clipRect))
+    }
+
+    public func restore() {
+        guard let (t, clip) = stack.popLast() else { return }
+        transform = t
+        clipRect = clip
+    }
+
+    /// Runs `body` between `save()` and `restore()`.
+    public func withState(_ body: () -> Void) {
+        save()
+        body()
+        restore()
+    }
+
+    public func translate(x: Double, y: Double) {
+        transform = transform.concatenating(.translation(x: x, y: y))
+    }
+
+    public func scale(x: Double, y: Double) {
+        transform = transform.concatenating(.scale(x: x, y: y))
+    }
+
+    public func scale(_ s: Double) {
+        scale(x: s, y: s)
+    }
+
+    /// Rotates clockwise on screen by `radians`.
+    public func rotate(_ radians: Double) {
+        transform = transform.concatenating(.rotation(radians))
+    }
+
+    /// Limits drawing to a rectangle (intersected with the current clip). Under rotation the
+    /// clip is the rectangle's bounding box, since clipping uses the GPU's scissor rectangle.
+    public func clip(x: Double, y: Double, width: Double, height: Double) {
+        let corners = [transform.point(x, y), transform.point(x + width, y),
+                       transform.point(x + width, y + height), transform.point(x, y + height)]
+        let x0 = Double(corners.map(\.x).min()!), x1 = Double(corners.map(\.x).max()!)
+        let y0 = Double(corners.map(\.y).min()!), y1 = Double(corners.map(\.y).max()!)
+        let rect = Rect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+        clipRect = clipRect.map { $0.intersection(rect) } ?? rect
+    }
+
+    // MARK: Shapes
+
+    public func fillRect(x: Double, y: Double, width: Double, height: Double, color: Color) {
+        fillPolygon([transform.point(x, y), transform.point(x + width, y),
+                     transform.point(x + width, y + height), transform.point(x, y + height)], color: color)
+    }
+
+    /// The outline is centred on the rectangle's edges.
+    public func strokeRect(x: Double, y: Double, width: Double, height: Double, color: Color, lineWidth: Double = 1) {
+        stroke(Path { $0.addRect(Rect(x: x, y: y, width: width, height: height)) }, color: color, lineWidth: lineWidth)
+    }
+
+    public func fillRoundedRect(x: Double, y: Double, width: Double, height: Double, radius: Double, color: Color) {
+        fill(Path { $0.addRoundedRect(Rect(x: x, y: y, width: width, height: height), radius: radius) }, color: color)
+    }
+
+    public func strokeRoundedRect(x: Double, y: Double, width: Double, height: Double, radius: Double, color: Color, lineWidth: Double = 1) {
+        stroke(Path { $0.addRoundedRect(Rect(x: x, y: y, width: width, height: height), radius: radius) },
+               color: color, lineWidth: lineWidth)
+    }
+
+    public func fillCircle(x: Double, y: Double, radius: Double, color: Color) {
+        fill(Path { $0.addCircle(centerX: x, centerY: y, radius: radius) }, color: color)
+    }
+
+    public func strokeCircle(x: Double, y: Double, radius: Double, color: Color, lineWidth: Double = 1) {
+        stroke(Path { $0.addCircle(centerX: x, centerY: y, radius: radius) }, color: color, lineWidth: lineWidth)
+    }
+
+    public func fillEllipse(x: Double, y: Double, radiusX: Double, radiusY: Double, color: Color) {
+        fill(Path { $0.addEllipse(centerX: x, centerY: y, radiusX: radiusX, radiusY: radiusY) }, color: color)
+    }
+
+    public func drawLine(x0: Double, y0: Double, x1: Double, y1: Double, color: Color, lineWidth: Double = 1, cap: LineCap = .butt) {
+        guard let uv = solidBatch(color) else { return }
+        mesh.strokePolyline([transform.point(x0, y0), transform.point(x1, y1)], closed: false,
+                            width: Float(lineWidth * transform.lengthScale), cap: cap, color: packPremultiplied(color), uv: uv)
+        endShape()
+    }
+
+    /// Fills each subpath of `path` (subpaths are closed automatically).
+    public func fill(_ path: Path, color: Color) {
+        for subpath in path.flatten(transform) where subpath.points.count >= 3 {
+            fillPolygon(subpath.points, color: color)
+        }
+    }
+
+    public func stroke(_ path: Path, color: Color, lineWidth: Double = 1, cap: LineCap = .butt) {
+        guard let uv = solidBatch(color) else { return }
+        let width = Float(lineWidth * transform.lengthScale), packed = packPremultiplied(color)
+        for subpath in path.flatten(transform) {
+            mesh.strokePolyline(subpath.points, closed: subpath.closed, width: width, cap: cap, color: packed, uv: uv)
+        }
+        endShape()
+    }
+
+    private func fillPolygon(_ points: [Vec2], color: Color) {
+        guard let uv = solidBatch(color) else { return }
+        mesh.fillPolygon(points, color: packPremultiplied(color), uv: uv)
+        endShape()
+    }
+
+    // MARK: Images
+
+    /// Draws `texture` (or its `source` pixel rectangle) into a rectangle. The texture must
+    /// hold premultiplied alpha; `Canvas.makeImage` prepares ordinary RGBA pixels that way.
+    /// `tint` multiplies the image: `.white` draws it unchanged, `.white.opacity(0.5)` half transparent.
+    public func drawImage(_ texture: GPUTexture, x: Double, y: Double, width: Double, height: Double,
+                          source: PixelRect? = nil, tint: Color = .white) {
+        guard tint.a > 0 else { return }
+        let src = source ?? PixelRect(x: 0, y: 0, width: texture.width, height: texture.height)
+        let size = Vec2(Float(texture.width), Float(texture.height))
+        var uv0 = Vec2(Float(src.x), Float(src.y)) / size
+        var uv1 = Vec2(Float(src.x + src.width), Float(src.y + src.height)) / size
+        if texture.isFlipped {  // a WebGL2 render target: rows bottom-up
+            uv0.y = 1 - uv0.y
+            uv1.y = 1 - uv1.y
+        }
+        useBatch(texture)
+        mesh.texturedQuad(
+            (transform.point(x, y), transform.point(x + width, y), transform.point(x + width, y + height), transform.point(x, y + height)),
+            uv0: uv0, uv1: uv1, color: packPremultiplied(tint))
+        endShape()
+    }
+
+    /// A texture for `drawImage` from RGBA pixels (4 bytes each, straight alpha, rows top to bottom).
+    public func makeImage(width: Int, height: Int, rgba: [UInt8], label: String = "image") -> GPUTexture {
+        var pixels = rgba
+        for i in stride(from: 0, to: min(pixels.count, width * height * 4), by: 4) {
+            let a = UInt16(pixels[i + 3])
+            for c in 0..<3 { pixels[i + c] = UInt8((UInt16(pixels[i + c]) * a + 127) / 255) }
+        }
+        return gpu.makeTexture(width: width, height: height, pixels: pixels, label: label)
+    }
+
+    // MARK: Text
+
+    /// Draws text with its left end (or centre, or right end: `align`) at x, and `baseline` at y.
+    /// "\n" starts a new line.
+    public func fillText(_ text: String, x: Double, y: Double, size: Double = 16, color: Color = .black,
+                         font: Font = .default, align: TextAlign = .left, baseline: TextBaseline = .alphabetic) {
+        guard size > 0, color.a > 0, !text.isEmpty else { return }
+        let metrics = font.metrics(size: size)
+        var lineY: Double
+        switch baseline {
+        case .alphabetic: lineY = y
+        case .top: lineY = y + metrics.ascent
+        case .middle: lineY = y + (metrics.ascent - metrics.descent) / 2
+        case .bottom: lineY = y - metrics.descent
+        }
+
+        let scale = transform.lengthScale
+        let quarterPixels = Int32((size * scale * 4).rounded())
+        guard quarterPixels > 0 else { return }
+        let unitsToCanvas = size / Double(font.unitsPerEm)
+        let packed = packPremultiplied(color)
+        let snap = transform.isAxisAligned
+
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            defer { lineY += metrics.lineHeight }
+            let scalars = line.unicodeScalars
+            var penX = x
+            switch align {
+            case .left: break
+            case .center: penX -= font.lineWidth(scalars, size: size) / 2
+            case .right: penX -= font.lineWidth(scalars, size: size)
+            }
+            var pen: Int32 = 0  // font units from penX
+            var previous: Int32 = -1
+            for scalar in scalars {
+                let g = font.glyph(for: scalar)
+                if previous >= 0 { pen += font.kerning(previous, g) }
+                previous = g
+                defer { pen += font.advance(g) }
+                let gx = penX + Double(pen) * unitsToCanvas
+
+                if snap {
+                    // Whole pixels vertically, quarter pixels horizontally: crisp and evenly spaced.
+                    let p = transform.apply(x: gx, y: lineY)
+                    let ix = p.x.rounded(.down)
+                    let subpixel = UInt8(min(3, Int((p.x - ix) * 4)))
+                    guard let glyph = atlas.glyph(font, g, quarterPixels: quarterPixels, subpixel: subpixel) else { continue }
+                    let x0 = Float(ix) + Float(glyph.x), y0 = Float(p.y.rounded()) + Float(glyph.y)
+                    let x1 = x0 + Float(glyph.width), y1 = y0 + Float(glyph.height)
+                    useBatch(atlas.pages[glyph.page].texture)
+                    mesh.texturedQuad((Vec2(x0, y0), Vec2(x1, y0), Vec2(x1, y1), Vec2(x0, y1)),
+                                      uv0: glyph.uv0, uv1: glyph.uv1, color: packed)
+                } else {
+                    // Rotated or skewed: place the glyph's quad in canvas space and transform it.
+                    guard let glyph = atlas.glyph(font, g, quarterPixels: quarterPixels, subpixel: 0) else { continue }
+                    let x0 = gx + Double(glyph.x) / scale, y0 = lineY + Double(glyph.y) / scale
+                    let x1 = x0 + Double(glyph.width) / scale, y1 = y0 + Double(glyph.height) / scale
+                    useBatch(atlas.pages[glyph.page].texture)
+                    mesh.texturedQuad((transform.point(x0, y0), transform.point(x1, y0), transform.point(x1, y1), transform.point(x0, y1)),
+                                      uv0: glyph.uv0, uv1: glyph.uv1, color: packed)
+                }
+                endShape()
+            }
+        }
+    }
+
+    /// Width of the widest line, and the font's vertical metrics, at `size`.
+    public func measureText(_ text: String, size: Double = 16, font: Font = .default) -> TextMetrics {
+        let m = font.metrics(size: size)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
+        return TextMetrics(width: font.width(of: text, size: size), ascent: m.ascent, descent: m.descent,
+                           lineHeight: m.lineHeight, height: m.ascent + m.descent + Double(lines - 1) * m.lineHeight)
+    }
+
+    // MARK: Batching
+
+    private var currentScissor: PixelRect? {
+        guard let clip = clipRect else { return nil }
+        let x0 = Int(clip.x.rounded(.down)), y0 = Int(clip.y.rounded(.down))
+        return PixelRect(x: x0, y: y0, width: max(0, Int(clip.maxX.rounded(.up)) - x0), height: max(0, Int(clip.maxY.rounded(.up)) - y0))
+    }
+
+    /// Continues the last batch if it uses `texture` and the current clip, else starts one.
+    private func useBatch(_ texture: GPUTexture) {
+        let scissor = currentScissor
+        if let last = batches.last, last.texture === texture, last.scissor == scissor { return }
+        batches.append(Batch(texture: texture, scissor: scissor, firstIndex: mesh.indices.count, indexCount: 0))
+    }
+
+    /// Picks a batch for a solid shape and returns the white texel to draw it with.
+    private func solidBatch(_ color: Color) -> Vec2? {
+        guard color.a > 0 else { return nil }
+        if let last = batches.last, let page = atlas.pages.first(where: { $0.texture === last.texture }) {
+            useBatch(page.texture)  // stays in the current batch unless the clip changed
+            return page.whiteUV
+        }
+        let page = atlas.pages[atlas.pages.count - 1]
+        useBatch(page.texture)
+        return page.whiteUV
+    }
+
+    private func endShape() {
+        batches[batches.count - 1].indexCount = mesh.indices.count - batches[batches.count - 1].firstIndex
+    }
+
+    // MARK: Rendering
+
+    /// Draws everything recorded since the last `render`, then starts a new recording.
+    public func render(in pass: RenderPass) {
+        defer {
+            mesh.removeAll()
+            batches.removeAll(keepingCapacity: true)
+        }
+        if gpu.frameIndex != frame {
+            frame = gpu.frameIndex
+            vertexOffset = 0
+            indexOffset = 0
+            keepAlive.removeAll()
+        }
+        let drawn = batches.filter { $0.indexCount > 0 && $0.scissor.map { $0.width > 0 && $0.height > 0 } ?? true }
+        guard !drawn.isEmpty else { return }
+
+        // Upload, growing the buffers if needed.
+        let vertexBytes = mesh.vertices.count * MemoryLayout<CanvasVertex>.stride
+        let indexBytes = mesh.indices.count * 4
+        if vertexOffset + vertexBytes > vertexBuffer.size {
+            keepAlive.append(vertexBuffer)
+            vertexBuffer = gpu.makeBuffer(size: max(vertexBuffer.size * 2, vertexBytes * 2), usage: [.vertex, .copyDst], label: "canvas vertices")
+            vertexOffset = 0
+        }
+        if indexOffset + indexBytes > indexBuffer.size {
+            keepAlive.append(indexBuffer)
+            indexBuffer = gpu.makeBuffer(size: max(indexBuffer.size * 2, indexBytes * 2), usage: [.index, .copyDst], label: "canvas indices")
+            indexOffset = 0
+        }
+        mesh.vertices.withUnsafeBytes { gpu.write(bytes: $0, to: vertexBuffer, offset: vertexOffset) }
+        mesh.indices.withUnsafeBytes { gpu.write(bytes: $0, to: indexBuffer, offset: indexOffset) }
+        gpu.write([Float(pass.width), Float(pass.height), 0, 0], to: uniforms)
+
+        let variant = pass.hasDepth ? 1 : 0
+        let pipeline = self.pipeline(variant)
+        pass.setPipeline(pipeline)
+        pass.setBindGroup(0, uniformGroups[variant]!)
+        pass.setVertexBuffer(0, vertexBuffer, offset: vertexOffset)
+        pass.setIndexBuffer(indexBuffer, format: .uint32)
+        let full = PixelRect(x: 0, y: 0, width: pass.width, height: pass.height)
+        var scissor: PixelRect? = nil
+        var boundTexture: GPUTexture? = nil
+        for batch in drawn {
+            if batch.texture !== boundTexture {
+                pass.setBindGroup(1, textureGroup(batch.texture, variant: variant, pipeline: pipeline))
+                boundTexture = batch.texture
+                keepAlive.append(batch.texture)
+            }
+            if batch.scissor != scissor {
+                pass.setScissorRect(batch.scissor ?? full)
+                scissor = batch.scissor
+            }
+            pass.drawIndexed(indexCount: batch.indexCount, firstIndex: indexOffset / 4 + batch.firstIndex)
+        }
+        if scissor != nil { pass.setScissorRect(full) }  // leave the pass unclipped for whatever comes next
+        vertexOffset += vertexBytes
+        indexOffset += indexBytes
+    }
+
+    private func pipeline(_ variant: Int) -> RenderPipeline {
+        if let pipeline = pipelines[variant] { return pipeline }
+        let pipeline = gpu.makeRenderPipeline(RenderPipelineDescriptor(
+            label: "canvas",
+            module: gpu.makeShaderModule(.canvas, label: "canvas"),
+            vertexBuffers: [VertexBufferLayout(stride: MemoryLayout<CanvasVertex>.stride, attributes: [
+                VertexAttribute(format: .float32x2, offset: 0, location: 0),
+                VertexAttribute(format: .float32x2, offset: 8, location: 1),
+                VertexAttribute(format: .unorm8x4, offset: 16, location: 2),
+            ])],
+            colorFormat: gpu.surfaceFormat,
+            depth: variant == 1 ? DepthState(compare: .always, write: false) : nil,
+            blend: .premultipliedAlpha
+        ))
+        pipelines[variant] = pipeline
+        // Each pipeline has its own bind group layouts (derived from the shader), so its own groups.
+        uniformGroups[variant] = gpu.makeBindGroup(pipeline: pipeline, group: 0, entries: [.buffer(0, uniforms)])
+        return pipeline
+    }
+
+    private func textureGroup(_ texture: GPUTexture, variant: Int, pipeline: RenderPipeline) -> BindGroup {
+        let id = ObjectIdentifier(texture)
+        if let cached = textureGroups[variant][id], cached.texture === texture { return cached.group }
+        if textureGroups[variant].count > 64 {
+            textureGroups[variant] = textureGroups[variant].filter { $0.value.texture != nil }  // textures since freed
+        }
+        let group = gpu.makeBindGroup(pipeline: pipeline, group: 1, entries: [.texture(0, texture), .sampler(1, sampler)])
+        textureGroups[variant][id] = TextureGroup(texture: texture, group: group)
+        return group
+    }
+}
+
+/// Size of a piece of text, in canvas units.
+public struct TextMetrics: Sendable {
+    /// Width of the widest line.
+    public var width: Double
+    public var ascent: Double
+    public var descent: Double
+    public var lineHeight: Double
+    /// From the top of the first line's ascent to the bottom of the last line's descent.
+    public var height: Double
+}

@@ -1,0 +1,272 @@
+# Jynx
+
+Swift apps and games that run natively on Linux (SDL3 + wgpu-native/Vulkan) and in the
+browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same source.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `Sources/JynxCore` | Platform-free basics: `FrameScheduler`, input events, `Mat4`/vectors, `Color`, `AppConfig`. No Foundation; re-exports the C library for `sin`, `cos`... |
+| `Sources/JynxGPU` | WebGPU-shaped GPU API, held to what WebGL2 can do. `Native/` = wgpu-native; `Web/` = WebGPU or WebGL2, picked at startup. |
+| `Sources/JynxUI` | Retained UI: `Node` tree, stacks, controls, `ForEach`, `ScrollView`, focus, `UIRoot`. Driven by `@Observable` models. |
+| `Sources/Jynx2D` | Immediate-mode 2D: `Canvas` (shapes, paths, images, text), `Font`, `Path`, `Transform2D`. |
+| `Sources/CJynxText` | stb_truetype (public domain) and the built-in font: Noto Sans, subset, SIL OFL 1.1 (`OFL.txt`). |
+| `Plugins/JynxShaders`, `Sources/JynxShaderTool` | Build plugin: each `.wgsl` file becomes `ShaderSource.<name>`, with GLSL for WebGL2 made by naga. |
+| `Sources/Jynx` | `App` protocol, layers and input routing (`Layer`, `UILayer`, `AppView`), and the run loops: `Platform/SDLRunner.swift` (native), `Platform/WebRunner.swift` (browser), `Platform/SDLMainExecutor.swift` (main-actor tasks natively). |
+| `Sources/CWGPU`, `Sources/CSDL3` | C module maps for wgpu-native and SDL3. |
+| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in a UI). |
+| `Tests/` | Unit tests (`swift test`). |
+| `Web/index.html` | Page template for browser builds. |
+| `Scripts/` | Build, run and serve scripts. |
+
+## One-time setup
+
+```bash
+sudo apt install libsdl3-dev binaryen brotli
+Scripts/fetch-wgpu.sh          # pinned wgpu-native into Vendor/ (checksum-verified)
+# naga (WGSL -> GLSL for WebGL2), version matched to wgpu-native 29; needs Rust (rustup.rs):
+cargo install naga-cli --version 29.0.4 --locked
+```
+
+naga is found on PATH, in `~/.cargo/bin`, or at `$JYNX_NAGA`. Native builds work without it
+(with a warning); `Scripts/build-web.sh` requires it.
+
+The WebAssembly Swift SDK must match the toolchain version exactly (`swift --version`, `swift sdk list`).
+
+## Shaders
+
+Write shaders in WGSL, in `.wgsl` files inside a target that lists `plugins: ["JynxShaders"]`.
+`triangle.wgsl` becomes `ShaderSource.triangle`:
+
+```swift
+let shader = gpu.makeShaderModule(.triangle, label: "triangle")
+```
+
+Limits, enforced on every backend so nothing works only natively: bind groups 0–2,
+bindings 0–7 per group, uniform buffers only (no storage buffers or compute), no
+non-zero `firstInstance`. Textures are RGBA8 without mipmaps. WebGL2 has no separate
+samplers, so each texture is sampled with the first sampler in its bind group: keep a texture
+and its sampler in the same group.
+
+Render passes: `frame.renderPass(clear: color)` starts by filling the target; `clear: nil`
+keeps what earlier passes drew this frame, which is how layers draw over each other. To draw
+offscreen, make a `RenderTarget` (`gpu.makeRenderTarget(width:height:)`, in the window's
+format, with its own depth buffer) and draw into `frame.offscreen(target)`; sample
+`target.color` afterwards. On WebGL2 its rows are stored bottom-up (`color.isFlipped`):
+`Canvas.drawImage` allows for that, but your own shaders must flip v themselves.
+
+## 2D drawing
+
+`Canvas` (module `Jynx2D`, re-exported by `Jynx`) records shapes and text each frame and
+draws them in a few batched draw calls:
+
+```swift
+let canvas = Canvas(gpu: context.gpu)          // once, in init(context:)
+
+func draw(_ frame: GPUFrame) {
+    canvas.fillRoundedRect(x: 20, y: 20, width: 200, height: 80, radius: 12, color: Color(hex: 0x3478F6))
+    canvas.fillText("Hello", x: 40, y: 70, size: 24, color: .white)
+    frame.renderPass(clear: .black) { pass in canvas.render(in: pass) }
+}
+```
+
+- Coordinates are drawable pixels (same as pointer events), origin top-left; `translate`,
+  `scale`, `rotate`, `save`/`restore`/`withState`, and `clip` (a rectangle) change them.
+- Shapes: rects, rounded rects, circles, ellipses, lines, and `Path` (lines, quadratic and
+  cubic curves, arcs) to fill or stroke. Edges are anti-aliased. Fills handle convex and
+  concave outlines, but not self-intersecting ones or holes. Strokes use miter joins, with
+  butt or square caps.
+- Images: `canvas.makeImage(width:height:rgba:)`, then `drawImage`.
+- Text: `fillText` (alignment, baseline, multiple lines) and `measureText`. Fonts come from
+  `.ttf`/`.otf` bytes (`Font(data:)`) or `Font.default`. Layout is left to right with kerning,
+  one glyph per Unicode scalar: fine for Latin, Greek and Cyrillic, but no complex shaping.
+  `Font.default` covers Latin, Latin-1 and Latin Extended-A; `Scripts/make-default-font.py`
+  regenerates it (needs `pip install fonttools`).
+- It can draw in passes with or without a depth buffer, so it also works as an overlay on 3D
+  (see `SpinningCube`).
+
+## Apps and frames
+
+An app is a type conforming to `App`, marked `@main`. It gets an `AppContext` (`gpu`,
+`frames`, its size `width` x `height` in pixels, `displayScale`, its layers), receives input
+in `handle(_:)` (returning true if it used the event), and draws in `update(_:)` + `draw(_:)`.
+All three have defaults, so an app whose layers do everything is just an `init`. Use
+`context.width` or `frame.width` for sizes, not `gpu.width`: the app may not fill the window.
+
+`AppConfig.frames` picks the frame policy:
+
+- `.continuous`: a frame every display refresh (games).
+- `.onDemand`: a frame only when needed, otherwise no CPU or GPU use at all. Frames are
+  triggered by changes to `@Observable` state that `draw` read (tracked automatically),
+  `frames.requestFrame()`, resizes, and while an animation token is held:
+  `let token = frames.beginAnimation()` ... `token.end()`.
+
+`Task { @MainActor in ... }` and `Task.sleep` work on both platforms. Natively, a custom main
+executor (Swift 6.4's experimental `ExecutorFactory`) runs main-actor jobs from the SDL loop.
+
+## Layers and input
+
+An app doesn't relay input or drawing to the things it contains. It registers them as
+layers, and they get input, updates and drawing on their own:
+
+```swift
+init(context: AppContext) {
+    context.addLayer(UILayer(context: context, opaque: false) { hud })  // drawn over the app
+}
+```
+
+Each app routes its input like this (the app itself is the bottom layer):
+
+- **Pointer**: to the top layer whose rect contains the point and that wants it there (`Layer.hitTest`). An overlay
+  `UILayer` (`opaque: false`) only catches the pointer over interactive nodes or nodes with a
+  background, so clicks elsewhere reach the game below. The target gets `pointerEnter` and
+  `pointerExit` as the pointer comes and goes, for hover highlights. A press captures the pointer
+  for its target until the last button is released, so drags keep going outside it.
+- **Scrolling**: to the top layer under the pointer (as for the pointer) that uses it.
+- **Keys and text**: to the focused layer, then the ones below it, until one uses them. A key's
+  release goes to whoever took its press. Clicking a layer focuses it; before any click, the top
+  layer has focus. Layers hear `focusGained` / `focusLost`, also when the window loses focus.
+  Forget held keys on `focusLost`.
+
+Positions always arrive in the receiver's own coordinates: pixels from the app's top-left corner
+for the app, the layer's own coordinates for layers (below), points from a node's top-left corner
+for UI nodes.
+
+### Placing layers
+
+A layer covers the whole app by default. Its `placement` (`LayerPlacement`) gives it a rect and
+coordinates of its own instead:
+
+- **Rect**: `size` and `offset` are worked out from the parent's size: the parent layer's rect,
+  or the app's area (window, page or `AppView`) with no parent. The layer's `anchor` point is put
+  on the parent's `pin` point, then moved by `offset`. Pin, anchor and origin are each one of
+  nine points: (top, middle, bottom) x (left, center, right).
+- **Coordinates**: `origin` is where the layer's (0, 0) lies in its rect, and `scale` is layer
+  units per pixel: local = (pixel − origin) × scale, with y down.
+
+A mini-map in the bottom-right corner of a first-person view, with (0, 0) at its middle:
+
+```swift
+LayerPlacement(
+    size: LayerSize { p in let side = 0.2 * (p.width + p.height) / 2; return Size(width: side, height: side) },
+    pin: .bottomRight, offset: LayerOffset(x: -20, y: -20),  // anchor defaults to the pin
+    origin: .middleCenter, scale: 10)
+```
+
+On a 600 x 400 window its rect is 100 x 100 pixels at (480, 280), and its coordinates run from
+(−500, −500) to (500, 500). Clicks outside the rect go to the layers below. `draw(_:in:)` gets the
+layer's `LayerGeometry` (rect, `transform` from its units to pixels, `pixelRect` for a scissor);
+nothing clips a layer to its rect unless it does so itself. `context.geometry(of:)` gives any
+layer's geometry, for converting between layers. A `UILayer` lays its nodes out in its rect, in
+points (`UILayer(context:placement:)`).
+
+## Apps inside a UI
+
+`AppView` shows an app in the middle of a node layout. The app can't tell: it gets its own
+`AppContext` (size, scale, frames), input in its own coordinates, and its own layers.
+
+```swift
+HStack {
+    Sidebar()
+    AppView(SpinningCube.self, in: context).flex()                 // any `App`
+    AppView(in: context) { Viewer(context: $0, model: model) }     // or made with other arguments
+}
+```
+
+- It draws into a texture (`RenderTarget`) the size of the view, which the UI draws like an image.
+  So it clips, scrolls and layers with the rest of the UI.
+- It keeps its frame policy. A `.continuous` app keeps the window drawing; an `.onDemand` one is
+  only redrawn when it needs to be. Its frames stop while the view is hidden or out of the tree.
+- It gets the pointer while it is under it (or pressed), and keys once the view is focused (by a
+  click or Tab). Keys it doesn't use (`handle` returns false) go back to the UI: Tab moves on,
+  Escape leaves. An embedded app's own UI hands Tab back to the outer UI after its last control.
+- Types that need more than `init(context:)` conform to `AppContent` (the `App` protocol minus its
+  initializer) and are made by the closure.
+
+`AppViewDemo` shows a 3D cube, a sketch pad and an app with its own UI layer side by side.
+
+## User interface
+
+`JynxUI` (re-exported by `Jynx`) is a retained node tree. Build it once; bind it to
+`@Observable` models with closures and `Binding`s; it relayouts and redraws itself when they change.
+`UILayer` puts it in an app:
+
+```swift
+@Observable @MainActor final class Model { var name = ""; var count = 0; var dark = false }
+
+@main struct Demo: App {
+    init(context: AppContext) {
+        let model = Model()
+        let ui = UILayer(context: context) {
+            VStack(spacing: 12) {
+                Label { "Clicked \(model.count) times" }.font(size: 20)
+                HStack {
+                    TextField(text: Binding(model, \.name), placeholder: "Name").flex()
+                    Button("Click") { model.count += 1 }.disabled { model.name.isEmpty }
+                }
+            }.padding(20)
+        }
+        ui.theme = { model.dark ? .dark : .light }
+        context.addLayer(ui)
+    }
+}
+```
+
+- Units are points: `AppContext.displayScale` (HiDPI, browser zoom) and `UILayer.zoom` turn
+  them into pixels.
+- Layout: `VStack`/`HStack` (spacing, `alignment`, `justify`), `.flex()`, `Spacer`, `.padding`,
+  `.frame(width:height:)`, min/max sizes, `Divider`, `ScrollView` (wheel/touchpad).
+- Controls: `Label` (static or bound text, wrapping), `Button`, `Toggle` (checkbox or switch),
+  `Slider`, `TextField` (caret, arrows, Home/End, Backspace/Delete, Enter; no selection or
+  clipboard yet), `CanvasView` (custom `Canvas` drawing), `AppView` (another app).
+- Changing content: `ForEach` (keyed by id: rows keep their state), `Dynamic` (rebuilds when
+  what it reads changes), `.hidden(when:)`, `.disabled(when:)`. The builder itself runs once,
+  so a plain `if` inside it is decided at creation.
+- Colours: `.background(\.surface)` and `.foreground(\.mutedText)` take theme colours, which
+  follow `UILayer.theme` (`.light`, `.dark`, or your own `Theme`).
+- Input: hover, press and click; Tab / Shift-Tab move keyboard focus (scrolling it into
+  view), Escape clears it; Space/Enter activate buttons and toggles; arrows move sliders.
+  Keys and text the focused node doesn't use go to its parents.
+- Write your own controls by subclassing `Node`: override `measureContent`, `layoutChildren`,
+  `draw(in:)`, and either the simple input methods (`pointerDown`, `keyDown`, `textInput`, ...)
+  or `handle(_:)`, which sees every event (enter/exit, all buttons, key releases).
+
+## Native
+
+```bash
+Scripts/run-native.sh HelloTriangle        # or: swift run HelloTriangle
+JYNX_FRAME_LIMIT=300 .build/debug/SpinningCube    # quit after 300 drawn frames, print fps
+JYNX_RUN_SECONDS=5 .build/debug/ClickCounter      # quit after 5 s, print frames drawn
+JYNX_CAPTURE=/tmp/frame.ppm .build/debug/CanvasDemo  # also save the first frame as an image
+```
+
+In VSCodium, the Swift extension provides a "Debug HelloTriangle" launch configuration (F5).
+Closing the window quits.
+
+## Browser
+
+```bash
+Scripts/build-web.sh HelloTriangle         # -> dist/HelloTriangle/, prints wasm size
+Scripts/serve-web.sh HelloTriangle         # http://localhost:8080/
+```
+
+Web builds use their own build folder (`.build/wasm`), so switching between native and web
+doesn't force full rebuilds.
+
+Without changing any browser settings, Chrome and Firefox on Linux use **WebGL2** (they ship
+with WebGPU off). Add `?gpu=webgl2` or `?gpu=webgpu` to the page URL to force one; the
+browser console shows which is in use ("Jynx: drawing with …"). `window.__jynx.frames` counts
+drawn frames, handy for checking that an on-demand app is idle. `?preserve` keeps WebGL2's
+drawing buffer so tests can read the canvas (`toDataURL`) while the app idles.
+
+### Testing the WebGPU path in Chrome on this machine
+
+Turn WebGPU on with flags. On this laptop (Intel UHD 630 + NVIDIA RTX 2080 hybrid graphics)
+it must also run on the Intel GPU, or Chrome loses the device after the first frames
+("Requested allocation size … is smaller than the image requires"). That happens with a plain
+JavaScript WebGPU page too; it isn't Jynx.
+
+```bash
+google-chrome --enable-unsafe-webgpu --enable-features=Vulkan --use-webgpu-power-preference=force-low-power
+```

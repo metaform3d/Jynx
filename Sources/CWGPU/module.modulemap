@@ -1,0 +1,6 @@
+module CWGPU [system] {
+    header "../../Vendor/wgpu-native/include/webgpu/webgpu.h"
+    header "../../Vendor/wgpu-native/include/webgpu/wgpu.h"
+    link "wgpu_native"
+    export *
+}

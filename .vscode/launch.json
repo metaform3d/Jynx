@@ -1,0 +1,144 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug HelloTriangle",
+            "target": "HelloTriangle",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug HelloTriangle"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release HelloTriangle",
+            "target": "HelloTriangle",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release HelloTriangle"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug JynxShaderTool",
+            "target": "JynxShaderTool",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug JynxShaderTool"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release JynxShaderTool",
+            "target": "JynxShaderTool",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release JynxShaderTool"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug SpinningCube",
+            "target": "SpinningCube",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug SpinningCube"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release SpinningCube",
+            "target": "SpinningCube",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release SpinningCube"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug ClickCounter",
+            "target": "ClickCounter",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug ClickCounter"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release ClickCounter",
+            "target": "ClickCounter",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release ClickCounter"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug CanvasDemo",
+            "target": "CanvasDemo",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug CanvasDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release CanvasDemo",
+            "target": "CanvasDemo",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release CanvasDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug UIDemo",
+            "target": "UIDemo",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug UIDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release UIDemo",
+            "target": "UIDemo",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release UIDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug AppViewDemo",
+            "target": "AppViewDemo",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug AppViewDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release AppViewDemo",
+            "target": "AppViewDemo",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release AppViewDemo"
+        }
+    ]
+}

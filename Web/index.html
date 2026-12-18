@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jynx</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #141419; }
+    #jynx-canvas { display: block; width: 100vw; height: 100vh; }
+    #jynx-error {
+      position: fixed; inset: 0; margin: 0; padding: 2rem;
+      background: #141419; color: #ff9b9b; font: 14px/1.5 ui-monospace, monospace; white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="jynx-canvas"></canvas>
+  <script type="module">
+    import { init } from "./Package/index.js";
+    try {
+      await init();
+    } catch (error) {
+      const pre = document.createElement("pre");
+      pre.id = "jynx-error";
+      pre.textContent = "Jynx could not start.\n\n" + (error?.stack ?? error);
+      document.body.appendChild(pre);
+    }
+  </script>
+</body>
+</html>
