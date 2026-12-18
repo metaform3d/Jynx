@@ -331,6 +331,25 @@ JYNX_CAPTURE=/tmp/frame.ppm .build/debug/CanvasDemo  # also save the first frame
 In VSCodium, the Swift extension provides a "Debug HelloTriangle" launch configuration (F5).
 Closing the window quits.
 
+### Developer menu (Linux)
+
+Debug builds put a Jynx icon in the system tray. Its **Window size** submenu holds:
+
+- **Free**: a normal resizable window.
+- Common phone and tablet viewports: Galaxy S24, iPhone SE, iPhone 15/16, Pixel 8,
+  iPhone 15 Pro Max, iPad mini and iPad Air 11".
+- **Landscape**: rotates the chosen device.
+
+Picking a device snaps the window to that size and stops resizing; the title shows the device.
+Going back to Free restores the last free size, and maximizes the window again if it was
+maximized. The menu is native only. On GNOME you need the AppIndicator extension to see the tray.
+
+```bash
+JYNX_DEVICE="iPhone SE" .build/debug/UIDemo          # start at a preset
+JYNX_DEVICE="Pixel 8,landscape" .build/debug/UIDemo
+JYNX_DEV_MENU=1 .build/release/UIDemo                # force the menu on (0 forces it off)
+```
+
 ## Browser
 
 ```bash

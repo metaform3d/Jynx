@@ -24,15 +24,19 @@ enum PlatformRunner {
             return
         }
         defer { SDL_DestroyWindow(window) }
+        // Debug builds: window sizes for previewing mobile layouts, in the desktop's tray.
+        let devMenu = DevMenu.isWanted ? DevMenu(window: window, title: config.title) : nil
 
         do {
-            try loop(type, window: window)
+            try withExtendedLifetime(devMenu) { try loop(type, window: window, servicingTray: devMenu != nil) }
         } catch {
             print("Jynx: \(error)")
         }
     }
 
-    private static func loop<A: App>(_ type: A.Type, window: OpaquePointer) throws {
+    /// `servicingTray`: wake at least every 100 ms while idle, since SDL handles tray menu
+    /// clicks while it pumps events.
+    private static func loop<A: App>(_ type: A.Type, window: OpaquePointer, servicingTray: Bool) throws {
         var pixelWidth: Int32 = 0, pixelHeight: Int32 = 0
         SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight)
         let gpu = try GPUContext(source: surfaceSource(window), width: Int(pixelWidth), height: Int(pixelHeight))
@@ -54,7 +58,7 @@ enum PlatformRunner {
                 while SDL_PollEvent(&event) {
                     if !handle(event, root: root, window: window) { return limits.report() }
                 }
-            } else if SDL_WaitEventTimeout(&event, limits.waitTimeoutMs()) {
+            } else if SDL_WaitEventTimeout(&event, servicingTray ? trayWait(limits.waitTimeoutMs()) : limits.waitTimeoutMs()) {
                 // Idle: sleep until input, a window event, or a main-actor job (which posts a wake event).
                 repeat {
                     if !handle(event, root: root, window: window) { return limits.report() }
@@ -71,6 +75,11 @@ enum PlatformRunner {
         }
     }
 
+    /// At most 100 ms (-1 means forever).
+    private static func trayWait(_ timeout: Int32) -> Int32 {
+        timeout < 0 ? 100 : min(timeout, 100)
+    }
+
     /// Returns false to quit.
     private static func handle<A: App>(_ event: SDL_Event, root: AppLayer<A>, window: OpaquePointer) -> Bool {
         let context = root.context, gpu = context.gpu, frames = context.frames
@@ -78,6 +87,10 @@ enum PlatformRunner {
         let scale = Double(SDL_GetWindowPixelDensity(window))
         switch SDL_EventType(event.type) {
         case SDL_EVENT_QUIT:
+            return false
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            // SDL only turns the last window closing into SDL_EVENT_QUIT when no tray
+            // icon exists, so with the developer menu up the close button needs this.
             return false
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             gpu.resize(width: Int(event.window.data1), height: Int(event.window.data2))
