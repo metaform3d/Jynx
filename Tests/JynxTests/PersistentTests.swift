@@ -42,19 +42,35 @@ private func settle() async {
 @MainActor @Suite struct PersistentTests {
     @Test func startsFromDefaultAndSavesChanges() async throws {
         let store = MemoryStateStore()
-        let settings = Persistent("settings", store: store, default: Settings())
-        #expect(settings.volume == 0.8)
+        var settings: Persistent<Settings>? = Persistent("settings", store: store, default: Settings())
+        #expect(settings?.volume == 0.8)
         await settle()
         #expect(store.read("settings") == nil)  // nothing written until something changes
 
-        settings.volume = 0.5
-        settings.name = "ann"  // same turn: one write
+        settings?.volume = 0.5
+        settings?.name = "ann"  // same turn: one write
         await settle()
         let saved = try #require(store.read("settings"))
         #expect(try JSON.decode(Settings.self, from: saved) == Settings(volume: 0.5, name: "ann"))
 
+        settings = nil  // a second one under the same key while this lives would be a mistake
         let again = Persistent("settings", store: store, default: Settings())
         #expect(again.value == Settings(volume: 0.5, name: "ann"))
+    }
+
+    @Test func twoAtOnceUnderOneKeyIsReported() {
+        let store = MemoryStateStore()
+        let first = Persistent("settings", store: store, default: Settings())
+        let errors = usageErrors { _ = Persistent("settings", store: store, default: Settings()) }
+        #expect(errors.count == 1 && errors[0].contains("\"settings\""))
+        #expect(usageErrors { _ = Persistent("other", store: store, default: Settings()) }.isEmpty)
+        #expect(usageErrors { _ = Persistent("settings", store: MemoryStateStore(), default: Settings()) }.isEmpty)
+        withExtendedLifetime(first) {}
+    }
+
+    @Test func unencodableValuesAreReported() {
+        let errors = usageErrors { _ = Persistent("nan", store: MemoryStateStore(), default: Double.nan) }
+        #expect(errors.count == 1 && errors[0].contains("can't be saved"))
     }
 
     @Test func keepsWatchingAfterEachSave() async throws {
@@ -127,4 +143,16 @@ private func settle() async {
         #expect(FileStateStore.fileName("..") == "%2E.")
         rmdir(base + "/nested/app"); rmdir(base + "/nested"); rmdir(base)
     }
+}
+
+/// The `clientAPIUsageError` messages `body` causes (instead of stopping).
+@MainActor
+func usageErrors(_ body: () -> Void) -> [String] {
+    final class Log { var messages: [String] = [] }
+    let log = Log()
+    let previous = APIUsageErrors.handler
+    APIUsageErrors.handler = { log.messages.append($0) }
+    defer { APIUsageErrors.handler = previous }
+    body()
+    return log.messages
 }

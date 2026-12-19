@@ -15,6 +15,8 @@ import JynxUI
 /// Order: layers are stacked by `zIndex`, the app itself being at 0. Higher values draw later
 /// and get the pointer first; equal values keep the order they were added in (after the app).
 /// The order is global among the app's layers: a layer's parent only places its rect.
+/// Modal layers (`AppContext.showModalLayer`) go above all of them, and while one is shown
+/// it takes all the input: see `AppContext.addModalLayer`.
 ///
 /// How the app routes events among itself and its layers:
 /// - Pointer: to the top layer whose rect contains the point and whose `hitTest` says yes there
@@ -72,6 +74,9 @@ final class LayerRouter {
     var base: (any Layer)?
     /// In the order added (see `all` for the stacking order).
     private var added: [any Layer] = []
+    /// Modal layers being shown, oldest first: above every other layer whatever its `zIndex`.
+    /// While there are any, only the last gets input.
+    private(set) var modals: [any Layer] = []
     /// Whether this app has keyboard focus (in the window, or as an embedded view).
     private(set) var isActive = true
     /// The app's area in pixels: the rect of layers with no parent.
@@ -91,17 +96,27 @@ final class LayerRouter {
         var entries = added.enumerated().map { (layer: $0.element, z: $0.element.zIndex, order: $0.offset) }
         if let base { entries.append((base, 0, -1)) }
         entries.sort { $0.z != $1.z ? $0.z < $1.z : $0.order < $1.order }
-        return entries.map(\.layer)
+        return entries.map(\.layer) + modals
     }
+
+    /// The app and its ordinary layers, bottom to top: everything but the modals.
+    var normal: [any Layer] { Array(all.dropLast(modals.count)) }
+
+    /// What may take the pointer: the top modal alone while one is shown.
+    private var pointerCandidates: [any Layer] { modals.last.map { [$0] } ?? all }
 
     /// The layers (not the app), bottom to top.
     var layers: [any Layer] { all.filter { $0 !== base } }
 
     /// Who gets keys now (if this app is active).
     var focused: (any Layer)? {
+        if let top = modals.last { return top.acceptsFocus ? top : nil }
         if let chosenFocus, all.contains(where: { $0 === chosenFocus }) { return chosenFocus }
         return all.last { $0.acceptsFocus }
     }
+
+    /// Whether `layer` was added (as an ordinary layer).
+    func contains(_ layer: any Layer) -> Bool { added.contains { $0 === layer } }
 
     func add(_ layer: any Layer) {
         guard !added.contains(where: { $0 === layer }) else { return }
@@ -111,11 +126,35 @@ final class LayerRouter {
 
     func remove(_ layer: any Layer) {
         guard let index = added.firstIndex(where: { $0 === layer }) else { return }
+        forget(layer)
+        added.remove(at: index)
+        syncFocus()
+    }
+
+    /// Shows `layer` above everything, taking all input until it's popped. A press already in
+    /// progress finishes where it started (the button that opened a modal gets its release).
+    func pushModal(_ layer: any Layer) {
+        modals.removeAll { $0 === layer }
+        modals.append(layer)
+        if captured == nil, let old = hovered, old !== layer {
+            hovered = nil
+            _ = old.handle(.pointerExit)
+        }
+        syncFocus()
+    }
+
+    func popModal(_ layer: any Layer) {
+        guard let index = modals.firstIndex(where: { $0 === layer }) else { return }
+        forget(layer)
+        modals.remove(at: index)
+        syncFocus()
+    }
+
+    /// Drops the hover, capture and held keys of a layer leaving the stack.
+    private func forget(_ layer: any Layer) {
         if hovered === layer { hovered = nil; _ = layer.handle(.pointerExit) }
         if captured === layer { captured = nil; buttons = [] }
         keyTargets = keyTargets.filter { $0.value !== layer }
-        added.remove(at: index)
-        syncFocus()
     }
 
     func focus(_ layer: (any Layer)?) {
@@ -164,7 +203,7 @@ final class LayerRouter {
             return used
 
         case .scroll(let s):
-            for layer in all.reversed() where takesPointer(layer, x: s.x, y: s.y, geometries) {
+            for layer in pointerCandidates.reversed() where takesPointer(layer, x: s.x, y: s.y, geometries) {
                 if layer.handle(local(event, for: layer)) { return true }
             }
             return false
@@ -206,15 +245,21 @@ final class LayerRouter {
             let placement = layer.placement
             var parentRect = app
             // A parent outside this app counts as none; the depth limit ends parent cycles.
-            if depth < 32, let parent = placement.parent, parent !== layer,
-               added.contains(where: { $0 === parent }) {
-                parentRect = resolve(parent, depth: depth + 1).rect
+            if let parent = placement.parent {
+                if parent === layer || depth >= 32 {
+                    clientAPIUsageError("a layer's placement.parent leads back to itself; it's placed in the app instead")
+                } else if added.contains(where: { $0 === parent }) || modals.contains(where: { $0 === parent }) {
+                    parentRect = resolve(parent, depth: depth + 1).rect
+                } else if parent !== base {
+                    clientAPIUsageError("a layer's placement.parent isn't one of this app's layers (add it with "
+                                        + "addLayer); it's placed in the app instead")
+                }
             }
             let geometry = LayerGeometry(placement: placement, in: parentRect)
             result[ObjectIdentifier(layer)] = geometry
             return geometry
         }
-        for layer in added { _ = resolve(layer, depth: 0) }
+        for layer in added + modals { _ = resolve(layer, depth: 0) }
         return result
     }
 
@@ -231,12 +276,13 @@ final class LayerRouter {
 
     /// The top layer taking the pointer at (x, y), in app pixels.
     private func hit(x: Double, y: Double, _ geometries: [ObjectIdentifier: LayerGeometry]) -> (any Layer)? {
-        all.last { takesPointer($0, x: x, y: y, geometries) }
+        pointerCandidates.last { takesPointer($0, x: x, y: y, geometries) }
     }
 
     /// The focused layer, then those below it that accept focus.
     private func keyChain() -> [any Layer] {
         guard isActive, let focused else { return [] }
+        if !modals.isEmpty { return [focused] }  // nothing below a modal gets keys
         let layers = all
         guard let index = layers.firstIndex(where: { $0 === focused }) else { return [] }
         return [focused] + layers[..<index].reversed().filter { $0.acceptsFocus }

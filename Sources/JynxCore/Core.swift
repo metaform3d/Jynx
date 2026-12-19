@@ -34,6 +34,10 @@ public struct FrameTime: Sendable {
     public var elapsed: Double
     /// Frame counter, starting at 0.
     public var index: Int
+
+    public init(delta: Double, elapsed: Double, index: Int) {
+        self.delta = delta; self.elapsed = elapsed; self.index = index
+    }
 }
 
 /// Turns timestamps from the platform clock into `FrameTime` values.

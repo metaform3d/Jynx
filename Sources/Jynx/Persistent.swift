@@ -51,6 +51,18 @@ public enum SavedState {
 
     static var pending: [ObjectIdentifier: @MainActor () -> Void] = [:]
 
+    /// The `Persistent` values alive, by store and key: two with one key would overwrite each other.
+    static var live: [LiveKey: WeakObject] = [:]
+
+    struct LiveKey: Hashable {
+        let store: ObjectIdentifier
+        let key: String
+    }
+
+    struct WeakObject {
+        weak var object: AnyObject?
+    }
+
     private static func makeDefaultStore() -> any StateStore {
         #if os(Linux)
         func env(_ name: String) -> String? {
@@ -244,6 +256,11 @@ public final class Persistent<Value: Codable>: Observable {
         self.key = key
         self.store = store ?? SavedState.store
         self.makeDefault = makeDefault
+        let liveKey = SavedState.LiveKey(store: ObjectIdentifier(self.store), key: key)
+        if SavedState.live[liveKey]?.object != nil {
+            clientAPIUsageError("two Persistent values are saving under the key \"\(key)\" at once, so each overwrites "
+                                + "the other's saves; give each its own key, or share one Persistent")
+        }
         var loaded: Value?
         var text = self.store.read(key)
         if let saved = text {
@@ -256,6 +273,8 @@ public final class Persistent<Value: Codable>: Observable {
             }
         }
         stored = loaded ?? makeDefault()
+        SavedState.live = SavedState.live.filter { $0.value.object != nil }
+        SavedState.live[liveKey] = SavedState.WeakObject(object: self)
         let encoded = encodeWatching()
         savedText = text == nil ? nil : encoded  // nothing saved yet: the first change writes
     }
@@ -287,7 +306,7 @@ public final class Persistent<Value: Codable>: Observable {
             do {
                 return try JSON.encode(value, pretty: true)
             } catch {
-                print("Jynx: couldn't encode \"\(key)\": \(error)")
+                clientAPIUsageError("Persistent \"\(key)\" can't be saved: encoding it failed (\(error))")
                 return nil
             }
         } onChange: { [weak self] in

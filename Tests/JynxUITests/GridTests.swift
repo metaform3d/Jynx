@@ -105,3 +105,78 @@ private final class Natural: Node {
         #expect(label.frame.height > 40)  // several lines
     }
 }
+
+@MainActor
+@Suite struct DismissTests {
+    func make(_ content: Node) -> (UIRoot, results: () -> [ModalResult]) {
+        final class Log { var results: [ModalResult] = [] }
+        let log = Log()
+        let root = UIRoot(content: content)
+        root.dismissModal = { log.results.append($0); return true }
+        root.layout(width: 300, height: 200)
+        return (root, { log.results })
+    }
+
+    @Test func buttonsDismissWithTheirResults() {
+        let buttons = DismissButtons()
+        let (root, results) = make(VStack(alignment: .start, children: [buttons]))
+        #expect(buttons.cancel.frame.width == 30)
+        press(root, center(buttons.ok).0, center(buttons.ok).1)
+        press(root, center(buttons.cancel).0, center(buttons.cancel).1)
+        #expect(results() == [.ok, .cancel])
+    }
+
+    @Test func disabledOKDoesNothing() {
+        let buttons = DismissButtons().okDisabled { true }
+        let (root, results) = make(VStack(alignment: .start, children: [buttons]))
+        press(root, center(buttons.ok).0, center(buttons.ok).1)
+        #expect(results().isEmpty)
+    }
+
+    @Test func escapeCancels() {
+        let field = TextField(text: .constant(""))
+        let (root, results) = make(VStack(children: [field]))
+        root.focus(field)
+        #expect(root.handle(.keyDown(.escape), scale: 1))
+        #expect(results() == [.cancel])
+    }
+
+    @Test func escapeWithoutAModalClearsFocus() {
+        let field = TextField(text: .constant(""))
+        let root = UIRoot(content: VStack(children: [field]))
+        root.dismissModal = { _ in false }  // in a UI that isn't shown as a modal
+        root.layout(width: 300, height: 200)
+        root.focus(field)
+        #expect(root.handle(.keyDown(.escape), scale: 1))
+        #expect(root.focused == nil)
+    }
+}
+
+@MainActor
+@Suite struct UsageErrorTests {
+    func usageErrors(_ body: () -> Void) -> [String] {
+        final class Log { var messages: [String] = [] }
+        let log = Log()
+        let previous = APIUsageErrors.handler
+        APIUsageErrors.handler = { log.messages.append($0) }
+        defer { APIUsageErrors.handler = previous }
+        body()
+        return log.messages
+    }
+
+    @Test func gridWithoutColumns() {
+        var grid: Grid?
+        let errors = usageErrors { grid = Grid(columns: []) { Node().frame(width: 10, height: 10) } }
+        #expect(errors.count == 1)
+        #expect(grid?.columns.count == 1)  // carries on with one column
+    }
+
+    @Test func sizeSelectorWithoutOptions() {
+        var selector: SizeSelector?
+        let errors = usageErrors { selector = SizeSelector {} }
+        #expect(errors.count == 1)
+        let root = UIRoot(content: selector!)
+        root.layout(width: 100, height: 100)  // lays out (empty) instead of crashing
+        #expect(selector?.options.count == 1)
+    }
+}

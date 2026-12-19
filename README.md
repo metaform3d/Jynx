@@ -173,6 +173,21 @@ All three have defaults, so an app whose layers do everything is just an `init`.
 `Task { @MainActor in ... }` and `Task.sleep` work on both platforms. Natively, a custom main
 executor (Swift 6.4's experimental `ExecutorFactory`) runs main-actor jobs from the SDL loop.
 
+### Mistakes in API use
+
+Jynx is as forgiving as it can be, but some mistakes stop something expected from happening, and
+they're confusing to track down from their effects:
+- showing a modal layer under a name that was never added, or using one layer both ways;
+- a layer whose `placement.parent` isn't one of the app's layers, or leads back to itself;
+- two `Persistent` values with one key, or a value that can't be encoded;
+- a `Grid` with no columns, or a `SizeSelector` with no options.
+
+These call `clientAPIUsageError(_:)`. In debug builds it stops right there with `fatalError`, so
+under a debugger the backtrace leads to the app's own call. Release builds print the message
+once and carry on with a fallback (the modal isn't shown, the layer is placed in the app...).
+Set `APIUsageErrors.handler` to collect the messages instead, in tests for example. Your own
+code can call `clientAPIUsageError` too.
+
 ### Saved state
 
 `Persistent` keeps a `Codable` value between runs: it loads the value when created and saves
@@ -275,6 +290,49 @@ don't clip by default; `UILayer` and `SpriteLayer` do. `context.geometry(of:)` g
 layer's geometry, for converting between layers. A `UILayer` lays its nodes out in its rect, in
 points (`UILayer(context:placement:)`).
 
+### Modal layers
+
+A modal layer is registered under a name and stays out of sight until it's shown. While it's up,
+it's above every other layer and takes all the input. Nothing below can be clicked or typed into
+until it's dismissed.
+
+```swift
+context.addModalLayer("pause", UILayer(context: context, opaque: false) {
+    VStack(alignment: .center, justify: .center) {
+        VStack {
+            HStack { Label("Paused"); Spacer(); DismissButton(.cancel) }  // an X
+            Slider(value: Binding(settings, \.draftSpeed))
+            HStack { Spacer(); DismissButtons() }                         // X and check mark
+        }.padding(20).frame(width: 360).background(\.surface, cornerRadius: 12)
+    }
+})
+
+context.showModalLayer("pause", [.onDemand, .fade, .blur]) { result in
+    if result == .ok { settings.speed = settings.draftSpeed }
+}
+```
+
+- Options:
+  - `.onDemand` pauses the app. The app's `update` and its other layers' updates stop, and
+    frames are drawn on demand. The earlier frame policy comes back when the modal closes.
+    Paused time is left out of the app's `FrameTime`, so a game carries on where it stopped.
+  - `.fade` dims what's behind with `context.modalDimColor` (black at 45%).
+  - `.blur` blurs it: it's drawn offscreen, scaled down 8x and back up.
+  - Both ease in over 0.15 s.
+- Results: `ModalResult` is `.ok`, `.cancel` or `.custom("name")`.
+  - `DismissButton(.cancel)` (an X) and `DismissButton(.ok)` (a check mark) close the modal
+    they're in. `DismissButtons()` is the pair; use `.okDisabled(when:)` to hold OK back.
+  - In a `UILayer` shown as a modal, an unused Escape cancels.
+  - From anywhere, `context.dismissModalLayer(.cancel)` closes the top modal, and any node can
+    call `dismissModal(.ok)`.
+  - The completion runs after the modal is gone, so it can show another.
+- Stacking: a modal shown while another is up goes on top of it. Only the top one gets input,
+  and they close last-shown first. A press that was in progress when a modal opened finishes
+  where it started.
+- `shownModalLayers`, `isShownAsModal(_:)` and `isPausedByModal` report the state, and
+  `removeModalLayer` unregisters one. `SpriteDemo`'s pause menu (Escape) shows them all,
+  including a stacked confirmation.
+
 ## Apps inside a UI
 
 `AppView` shows an app in the middle of a node layout. The app can't tell: it gets its own
@@ -376,6 +434,7 @@ Scripts/run-native.sh HelloTriangle        # or: swift run HelloTriangle
 JYNX_FRAME_LIMIT=300 .build/debug/SpinningCube    # quit after 300 drawn frames, print fps
 JYNX_RUN_SECONDS=5 .build/debug/ClickCounter      # quit after 5 s, print frames drawn
 JYNX_CAPTURE=/tmp/frame.ppm .build/debug/CanvasDemo  # also save the first frame as an image
+JYNX_CAPTURE=/tmp/frame.ppm JYNX_CAPTURE_FRAME=30 .build/debug/SpriteDemo  # or frame 30
 ```
 
 In VSCodium, the Swift extension provides a "Debug HelloTriangle" launch configuration (F5).

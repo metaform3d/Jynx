@@ -20,6 +20,7 @@ public final class AppContext {
     public internal(set) var height: Int { didSet { syncRouterSize() } }
 
     let router = LayerRouter()
+    let modals = ModalStack()
 
     init(gpu: GPUContext, frames: FrameScheduler, width: Int, height: Int) {
         self.gpu = gpu
@@ -40,6 +41,11 @@ public final class AppContext {
     /// Adds `layer` on top of the others with the same `zIndex` (0, over the app, by default).
     /// Can be called from the app's `init`.
     public func addLayer(_ layer: any Layer) {
+        if let name = modals.registered.first(where: { $0.value === layer })?.key {
+            clientAPIUsageError("addLayer: the layer is the modal layer \"\(name)\"; it's shown by showModalLayer, "
+                                + "and adding it as well would show it all the time")
+            return
+        }
         router.add(layer)
         frames.requestFrame()
     }
@@ -124,6 +130,14 @@ public final class AppLayer<A: AppContent>: Layer {
     public let context: AppContext
     /// The app's current state.
     public private(set) var app: A
+    /// Time spent paused by `.onDemand` modals, left out of the app's `FrameTime`.
+    private var pausedTime = 0.0
+    private lazy var backdrop = ModalBackdrop(gpu: context.gpu)
+    /// True while the app's `handle` or `update` runs. What it calls can send it events
+    /// (showing a modal sends `pointerExit` and `focusLost`): those wait in `deferred` until
+    /// it returns, as calling it again inside itself would modify `app` twice at once.
+    private var appIsBusy = false
+    private var deferred: [InputEvent] = []
 
     init(context: AppContext, make: (AppContext) throws -> A) throws {
         self.context = context
@@ -136,33 +150,80 @@ public final class AppLayer<A: AppContent>: Layer {
     }
 
     public func update(_ time: FrameTime) {
-        app.update(time)
-        for layer in context.layers { layer.update(time) }
+        let router = context.router, modals = context.modals
+        if modals.pausesApp {
+            pausedTime += time.delta
+        } else {
+            var appTime = time
+            appTime.elapsed -= pausedTime
+            withAppBusy { app.update(appTime) }
+            for layer in router.normal where layer !== router.base { layer.update(appTime) }
+        }
+        modals.update(time)
+        for layer in router.modals { layer.update(time) }
     }
 
     public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        let router = context.router
+        let router = context.router, modals = context.modals
         let geometries = router.geometries()
+        let layers = router.all
+        let firstModal = layers.count - router.modals.count
+        // The top modal that blurs: everything below it is drawn offscreen and blurred into the frame.
+        if let blurring = modals.shown.lastIndex(where: { $0.options.contains(.blur) }), blurring < router.modals.count {
+            let cut = firstModal + blurring
+            let source = backdrop.sourceTarget(width: frame.width, height: frame.height)
+            let behind = frame.offscreen(source)
+            drawLayers(layers[..<cut], into: behind, geometries: geometries, rect: geometry.rect)
+            backdrop.drawBlurred(source, into: frame, amount: modals.shown[blurring].appearance)
+            drawLayers(layers[cut...], into: frame, geometries: geometries, rect: geometry.rect)
+        } else {
+            drawLayers(layers[...], into: frame, geometries: geometries, rect: geometry.rect)
+        }
+    }
+
+    /// Draws `layers` in order, each cut to its rect if it asks, with a fade under each modal that has one.
+    private func drawLayers(_ layers: ArraySlice<any Layer>, into frame: GPUFrame,
+                            geometries: [ObjectIdentifier: LayerGeometry], rect: Rect) {
+        let router = context.router, modals = context.modals
         let outerClip = frame.clipRect
         defer { frame.clipRect = outerClip }
-        for layer in router.all {
+        for layer in layers {
+            frame.clipRect = outerClip
             if layer === router.base {
-                frame.clipRect = outerClip
                 app.draw(frame)
                 continue
             }
-            let layerGeometry = geometries[ObjectIdentifier(layer)] ?? LayerGeometry(rect: geometry.rect)
+            if let entry = modals.entry(for: layer), entry.options.contains(.fade) {
+                backdrop.dim(frame, color: modals.dimColor, amount: entry.appearance)
+            }
+            let layerGeometry = geometries[ObjectIdentifier(layer)] ?? LayerGeometry(rect: rect)
             if layer.clipsToRect {
                 frame.clipRect = outerClip.map { layerGeometry.pixelRect.intersection($0) } ?? layerGeometry.pixelRect
-            } else {
-                frame.clipRect = outerClip
             }
             layer.draw(frame, in: layerGeometry)
         }
     }
 
     fileprivate func handleInApp(_ event: InputEvent) -> Bool {
-        app.handle(event)
+        if appIsBusy {
+            deferred.append(event)
+            return false
+        }
+        return withAppBusy { app.handle(event) }
+    }
+
+    /// Runs `body` (a call into the app), then delivers events that arrived meanwhile.
+    private func withAppBusy<R>(_ body: () -> R) -> R {
+        appIsBusy = true
+        let result = body()
+        appIsBusy = false
+        while !deferred.isEmpty {
+            let event = deferred.removeFirst()
+            appIsBusy = true
+            _ = app.handle(event)
+            appIsBusy = false
+        }
+        return result
     }
 
     /// One frame: update, then draw into `frame` with observation tracking.

@@ -43,8 +43,11 @@ public final class SizeSelector: Node {
     private var picks: [Size: Int] = [:]
 
     public init(_ rule: Rule = .firstFit, hysteresis: Double = 16, @NodeBuilder _ options: () -> [Node]) {
-        let options = options()
-        precondition(!options.isEmpty, "SizeSelector needs at least one option")
+        var options = options()
+        if options.isEmpty {
+            clientAPIUsageError("SizeSelector needs at least one option; showing nothing")
+            options = [Node()]
+        }
         self.options = options
         self.rule = rule
         self.hysteresis = max(0, hysteresis)

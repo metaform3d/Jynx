@@ -42,7 +42,9 @@ enum PlatformRunner {
         var pixelWidth: Int32 = 0, pixelHeight: Int32 = 0
         SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight)
         let gpu = try GPUContext(source: surfaceSource(window), width: Int(pixelWidth), height: Int(pixelHeight))
-        if let path = getenv("JYNX_CAPTURE") { gpu.capturePath = String(cString: path) }  // save the first frame
+        // JYNX_CAPTURE saves the first frame as an image, or frame JYNX_CAPTURE_FRAME (counting from 0).
+        var capture = getenv("JYNX_CAPTURE").map { String(cString: $0) }
+        let captureFrame = getenv("JYNX_CAPTURE_FRAME").flatMap { Int(String(cString: $0)) } ?? 0
         let frames = FrameScheduler(policy: A.config.frames)
         let context = AppContext(gpu: gpu, frames: frames, width: Int(pixelWidth), height: Int(pixelHeight))
         context.displayScale = Double(SDL_GetWindowDisplayScale(window))
@@ -72,6 +74,10 @@ enum PlatformRunner {
             if frames.needsFrame {
                 let time = clock.tick(now: Double(SDL_GetTicksNS()) / 1e9)
                 // Presenting with vsync (FIFO) paces this loop while frames keep coming.
+                if let path = capture, limits.framesDrawn >= captureFrame {
+                    gpu.capturePath = path
+                    capture = nil
+                }
                 if renderWindowFrame(root, time: time) { limits.framesDrawn += 1 }
             }
         }

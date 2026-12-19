@@ -204,7 +204,21 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
         b.placement = LayerPlacement(parent: a, size: .fraction(width: 0.5, height: 0.5))
         router.add(a)
         router.add(b)
-        #expect(router.geometry(of: a) != nil)
+        let errors = usageErrors { #expect(router.geometry(of: a) != nil) }
+        #expect(errors.contains { $0.contains("leads back to itself") })
+    }
+
+    @Test func aParentOutsideTheAppIsReported() {
+        var unused: [String] = []
+        let router = LayerRouter()
+        router.appSize = Size(width: 600, height: 400)
+        let stranger = StubLayer("stranger", log: &unused), child = StubLayer("child", log: &unused)
+        child.placement = LayerPlacement(parent: stranger, size: .fraction(width: 0.5, height: 0.5))
+        router.add(child)
+        let errors = usageErrors {
+            #expect(router.geometry(of: child)?.rect == Rect(x: 0, y: 0, width: 300, height: 200))  // in the app instead
+        }
+        #expect(errors.count == 1 && errors[0].contains("isn't one of this app's layers"))
     }
 }
 

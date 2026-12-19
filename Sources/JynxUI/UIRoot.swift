@@ -15,6 +15,10 @@ public final class UIRoot {
     public private(set) var size = Size.zero
     /// Called when the UI wants a frame drawn (connect it to `FrameScheduler.requestFrame`).
     public var onNeedsFrame: (@MainActor () -> Void)?
+    /// Closes the modal layer this UI is shown in, with a result: what `DismissButton` and an
+    /// unused Escape (as `.cancel`) call. Returns false if the UI isn't shown as a modal.
+    /// `UILayer` connects it to `AppContext.dismissModalLayer`.
+    public var dismissModal: (@MainActor (ModalResult) -> Bool)?
     public private(set) var needsLayout = true
     /// How many layouts have run (for tests and debugging).
     public private(set) var layoutCount = 0
@@ -97,7 +101,8 @@ public final class UIRoot {
     ///   captures the pointer for that node until the last button is released.
     /// - Scrolling goes to the node under the pointer, then its ancestors, until one scrolls.
     /// - Keys and text go to the focused node, then its ancestors. A key's release goes to
-    ///   whoever took its press. Unused Tab moves focus; unused Escape clears it.
+    ///   whoever took its press. Unused Tab moves focus; unused Escape closes the modal the UI
+    ///   is shown in (as `.cancel`), or else clears the focus.
     @discardableResult
     public func handle(_ event: InputEvent, scale: Double) -> Bool {
         self.scale = scale
@@ -156,6 +161,7 @@ public final class UIRoot {
             if key == .shiftLeft || key == .shiftRight { shiftDown = true }
             if let taker = deliverToFocus(event) { keyTargets[key] = taker; return true }
             if key == .tab { return moveFocus(backward: shiftDown) }
+            if key == .escape, dismissModal?(.cancel) == true { return true }
             if key == .escape, focused != nil { focus(nil); return true }
             return false
 

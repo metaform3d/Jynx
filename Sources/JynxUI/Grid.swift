@@ -66,6 +66,7 @@ open class Grid: Node {
     public init(columns: [GridTrack], rows: [GridTrack] = [], columnSpacing: Double = 12, rowSpacing: Double = 8,
                 alignment: Alignment = .stretch, rowAlignment: Alignment = .center,
                 @NodeBuilder _ content: () -> [Node]) {
+        if columns.isEmpty { clientAPIUsageError("Grid(columns: []): a grid needs at least one column; using one .auto column") }
         self.columns = columns.isEmpty ? [.auto] : columns
         self.rows = rows
         self.columnSpacing = columnSpacing; self.rowSpacing = rowSpacing

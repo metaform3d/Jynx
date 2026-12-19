@@ -54,6 +54,13 @@ public final class UILayer: Layer {
         isOpaque = opaque
         self.placement = placement
         root.onNeedsFrame = { [frames = context.frames] in frames.requestFrame() }
+        root.dismissModal = { [weak self, weak context] result in
+            guard let self, let context, context.isShownAsModal(self) else { return false }
+            // Close this modal only if it's the top one (only the top one gets input anyway).
+            guard context.router.modals.last === self else { return false }
+            context.dismissModalLayer(result)
+            return true
+        }
     }
 
     /// Points to pixels.

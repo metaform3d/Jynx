@@ -11,6 +11,13 @@ final class Sheets {
     var error: String?
 }
 
+/// The pause menu's settings. `speed` applies; `draftSpeed` is what the slider edits until OK.
+@Observable @MainActor
+final class PauseSettings {
+    var speed = 1.0
+    var draftSpeed = 1.0
+}
+
 /// What each sprite in the field keeps: its velocity, in field units per second, and how
 /// much of a click's white flash is left (1 just clicked, fading to 0).
 struct Drift {
@@ -24,7 +31,7 @@ struct Drift {
 /// drawn directly with a Canvas. On the right, a SpriteLayer: 400 retained sprites drifting
 /// across a field bigger than the panel, drawn back to front by zIndex, with hidden ones and
 /// those outside the panel skipped. Click a ball to flash it: the clear corners of its square
-/// don't count.
+/// don't count. Pause (Escape) opens a modal menu: the demo stops behind it, blurred and dimmed.
 @main
 struct SpriteDemo: App {
     static let config = AppConfig(title: "Sprite Demo", width: 1100, height: 520, frames: .continuous)
@@ -36,6 +43,7 @@ struct SpriteDemo: App {
     let context: AppContext
     /// Pinned to the window's right edge; (0, 0) in its middle.
     let field: SpriteLayer<Int, Drift>
+    let settings = PauseSettings()
     var time = 0.0
 
     init(context: AppContext) {
@@ -51,6 +59,7 @@ struct SpriteDemo: App {
             return true
         }
         context.addLayer(field)
+        Self.addPauseMenu(context, settings: settings, field: field, sheets: sheets)
 
         let assets = Assets(context)
         Task { [sheets, field] in
@@ -65,6 +74,74 @@ struct SpriteDemo: App {
                 sheets.error = "\(error)"
             }
         }
+    }
+
+    /// A Pause button over the demo, and the modal layers it opens.
+    static func addPauseMenu(_ context: AppContext, settings: PauseSettings, field: SpriteLayer<Int, Drift>, sheets: Sheets) {
+        context.addLayer(UILayer(context: context, theme: .dark, opaque: false) {
+            VStack(alignment: .start, justify: .end) {
+                Button("Pause (Esc)", style: .secondary) { showPauseMenu(context, settings: settings) }
+            }.padding(16)
+        })
+
+        // Transparent outside the panel, so the blurred demo shows around it. Clicks there
+        // still don't reach the demo: a modal takes all the input.
+        context.addModalLayer("pause", UILayer(context: context, theme: .dark, opaque: false) {
+            VStack(alignment: .center, justify: .center) {
+                VStack(spacing: 16) {
+                    HStack {
+                        Label("Paused").font(size: 22)
+                        Spacer()
+                        DismissButton(.cancel)
+                    }
+                    Label("The demo stops while this menu is open and carries on where it was. "
+                          + "Escape or the X cancels; the check mark applies the speed.").wrap().foreground(\.mutedText)
+                    Grid(columns: [.auto(alignment: .end), .flex(), .fixed(44, alignment: .end)]) {
+                        Label("Speed")
+                        Slider(value: Binding(settings, \.draftSpeed), in: 0.25...3, step: 0.25)
+                        Label { "\(settings.draftSpeed.formatted1)x" }
+                    }
+                    HStack {
+                        Button("Scatter the balls…", style: .secondary) {
+                            // A second modal stacks on this one; it closes first.
+                            context.showModalLayer("confirm", [.fade]) { result in
+                                if result == .ok, let ball = sheets.ball {
+                                    field.removeAll()
+                                    fill(field, with: ball)
+                                }
+                            }
+                        }
+                        Spacer()
+                        DismissButtons()
+                    }
+                }
+                .padding(20).frame(width: 380).background(\.surface, cornerRadius: 14).border(\.border)
+            }.padding(16)
+        })
+
+        context.addModalLayer("confirm", UILayer(context: context, theme: .dark, opaque: false) {
+            VStack(alignment: .center, justify: .center) {
+                VStack(spacing: 14) {
+                    Label("Scatter all 400 balls to new places?").wrap()
+                    HStack { Spacer(); DismissButtons() }
+                }
+                .padding(18).frame(width: 300).background(\.surface, cornerRadius: 12).border(\.border)
+            }
+        })
+    }
+
+    static func showPauseMenu(_ context: AppContext, settings: PauseSettings) {
+        settings.draftSpeed = settings.speed
+        // The demo stops (and draws on demand) while the menu is up, blurred and dimmed behind it.
+        context.showModalLayer("pause", [.onDemand, .fade, .blur]) { result in
+            if result == .ok { settings.speed = settings.draftSpeed }
+        }
+    }
+
+    mutating func handle(_ event: InputEvent) -> Bool {
+        guard case .keyDown(.escape) = event else { return false }
+        Self.showPauseMenu(context, settings: settings)
+        return true
     }
 
     /// 400 sprites at random places in the field. Nearer ones are bigger, faster and have a
@@ -86,7 +163,7 @@ struct SpriteDemo: App {
 
     mutating func update(_ time: FrameTime) {
         self.time = time.elapsed
-        let dt = time.delta, size = Self.fieldSize, frame = Int(time.elapsed * 8)
+        let dt = time.delta * settings.speed, size = Self.fieldSize, frame = Int(time.elapsed * 8)
         field.updateAll { id, sprite in
             sprite.info.x += sprite.data.dx * dt
             sprite.info.y += sprite.data.dy * dt
@@ -142,5 +219,15 @@ struct SpriteDemo: App {
         }
 
         frame.renderPass(clear: Color(hex: 0x1E2230)) { pass in canvas.render(in: pass) }
+    }
+}
+
+extension Double {
+    /// One decimal place, or two when needed ("1.5", "0.25").
+    var formatted1: String {
+        let hundredths = Int((self * 100).rounded())
+        let whole = hundredths / 100, rest = hundredths % 100
+        if rest == 0 { return "\(whole)" }
+        return rest % 10 == 0 ? "\(whole).\(rest / 10)" : "\(whole).\(rest < 10 ? "0" : "")\(rest)"
     }
 }
