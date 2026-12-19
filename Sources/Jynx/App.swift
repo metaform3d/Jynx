@@ -181,27 +181,19 @@ public final class AppLayer<A: AppContent>: Layer {
         }
     }
 
-    /// Draws `layers` in order, each cut to its rect if it asks, with a fade under each modal that has one.
+    /// Draws `layers` in order, with a fade under each modal that has one.
     private func drawLayers(_ layers: ArraySlice<any Layer>, into frame: GPUFrame,
                             geometries: [ObjectIdentifier: LayerGeometry], rect: Rect) {
-        let router = context.router, modals = context.modals
-        let outerClip = frame.clipRect
-        defer { frame.clipRect = outerClip }
-        for layer in layers {
-            frame.clipRect = outerClip
-            if layer === router.base {
-                app.draw(frame)
-                continue
-            }
+        let modals = context.modals
+        context.router.draw(layers, into: frame, geometries: geometries) { layer in
             if let entry = modals.entry(for: layer), entry.options.contains(.fade) {
                 backdrop.dim(frame, color: modals.dimColor, amount: entry.appearance)
             }
-            let layerGeometry = geometries[ObjectIdentifier(layer)] ?? LayerGeometry(rect: rect)
-            if layer.clipsToRect {
-                frame.clipRect = outerClip.map { layerGeometry.pixelRect.intersection($0) } ?? layerGeometry.pixelRect
-            }
-            layer.draw(frame, in: layerGeometry)
         }
+    }
+
+    fileprivate func drawApp(_ frame: GPUFrame) {
+        app.draw(frame)
     }
 
     fileprivate func handleInApp(_ event: InputEvent) -> Bool {
@@ -251,7 +243,7 @@ private final class AppBase<A: AppContent>: Layer {
     init(owner: AppLayer<A>) { self.owner = owner }
     var acceptsFocus: Bool { true }  // the app gets the keys no layer above it uses
     func handle(_ event: InputEvent) -> Bool { owner.handleInApp(event) }
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {}
+    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) { owner.drawApp(frame) }
 }
 
 /// Shared by the runners: one frame of the top-level app into the window.

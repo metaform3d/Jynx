@@ -290,6 +290,37 @@ don't clip by default; `UILayer` and `SpriteLayer` do. `context.geometry(of:)` g
 layer's geometry, for converting between layers. A `UILayer` lays its nodes out in its rect, in
 points (`UILayer(context:placement:)`).
 
+### Grouping layers
+
+A `GroupLayer` makes several layers act as one. A root layer sets the group's place and
+coordinates, and sublayers go on top of it:
+
+```swift
+let panel = GroupLayer(context: context, root: field, sublayers: [caption])
+panel.zIndex = 5
+context.addLayer(panel)
+```
+
+- **Order:** the group takes one place in the stack it's in, by its own `zIndex`. The
+  sublayers' `zIndex` values only order them among themselves and the root, which is at 0, so
+  a negative one draws under the root. A sublayer at `zIndex` 100 still draws under an app
+  layer at 6.
+- **Place:** the group's `placement` is the root's. Sublayers are placed in the root's rect, or
+  in a sibling or the root with `placement.parent`.
+- **Input:** a point belongs to the group where the root or a sublayer takes it, within the
+  root's rect. Inside the group, routing works as among the app's layers: the top member that
+  takes the pointer gets it, a click focuses a member, and keys go to the focused member, then
+  down through the others.
+- **Drawing:** each member is cut to its rect if it asks. `clipsToRect` cuts the whole group to
+  the root's rect.
+- **More:** groups nest, `add` and `remove` change the sublayers, and `context.geometry(of:)`
+  finds layers inside groups. A group can be shown as a modal layer, and dismiss buttons in a
+  `UILayer` inside it close it. `SpriteDemo`'s panel is a group.
+
+A layer that needs its geometry for input should implement `hitTest(x:y:in:)` and
+`handle(_:in:)`. The stack holding it passes the geometry, which `context.geometry(of:)` would
+otherwise have to search for.
+
 ### Modal layers
 
 A modal layer is registered under a name and stays out of sight until it's shown. While it's up,

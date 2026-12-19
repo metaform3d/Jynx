@@ -202,9 +202,11 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
         let a = StubLayer("a", log: &unused), b = StubLayer("b", log: &unused)
         a.placement = LayerPlacement(parent: b, size: .fraction(width: 0.5, height: 0.5))
         b.placement = LayerPlacement(parent: a, size: .fraction(width: 0.5, height: 0.5))
-        router.add(a)
-        router.add(b)
-        let errors = usageErrors { #expect(router.geometry(of: a) != nil) }
+        let errors = usageErrors {
+            router.add(a)
+            router.add(b)
+            #expect(router.geometry(of: a) != nil)
+        }
         #expect(errors.contains { $0.contains("leads back to itself") })
     }
 
@@ -214,11 +216,11 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
         router.appSize = Size(width: 600, height: 400)
         let stranger = StubLayer("stranger", log: &unused), child = StubLayer("child", log: &unused)
         child.placement = LayerPlacement(parent: stranger, size: .fraction(width: 0.5, height: 0.5))
-        router.add(child)
         let errors = usageErrors {
+            router.add(child)
             #expect(router.geometry(of: child)?.rect == Rect(x: 0, y: 0, width: 300, height: 200))  // in the app instead
         }
-        #expect(errors.count == 1 && errors[0].contains("isn't one of this app's layers"))
+        #expect(!errors.isEmpty && errors.allSatisfy { $0.contains("isn't in the same stack") })
     }
 }
 

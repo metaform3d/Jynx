@@ -58,7 +58,17 @@ struct SpriteDemo: App {
             field.update(id) { $0.data.flash = 1 }
             return true
         }
-        context.addLayer(field)
+        // The panel is a group: the sprite layer sets its place, and a caption strip sits on top of
+        // it. Clicks on the strip's empty part go through to the balls under it.
+        let caption = UILayer(context: context, theme: .dark, opaque: false, placement: LayerPlacement(
+            size: LayerSize { p in Size(width: p.width, height: 30) }, pin: .topLeft)) {
+            HStack {
+                Label("Click a ball to flash it").font(size: 12)
+                    .padding(horizontal: 8, vertical: 4).background(Color(hex: 0x000000, alpha: 0.55), cornerRadius: 6)
+                Spacer()
+            }.padding(6)
+        }
+        context.addLayer(GroupLayer(context: context, root: field, sublayers: [caption]))
         Self.addPauseMenu(context, settings: settings, field: field, sheets: sheets)
 
         let assets = Assets(context)

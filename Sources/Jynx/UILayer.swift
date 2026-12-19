@@ -55,9 +55,9 @@ public final class UILayer: Layer {
         self.placement = placement
         root.onNeedsFrame = { [frames = context.frames] in frames.requestFrame() }
         root.dismissModal = { [weak self, weak context] result in
-            guard let self, let context, context.isShownAsModal(self) else { return false }
-            // Close this modal only if it's the top one (only the top one gets input anyway).
-            guard context.router.modals.last === self else { return false }
+            // Close the top modal if this UI is it, or is inside it (in a GroupLayer).
+            guard let self, let context, let top = context.router.modals.last,
+                  top === self || (top as? LayerContainer)?.holds(self) == true else { return false }
             context.dismissModalLayer(result)
             return true
         }
@@ -66,21 +66,25 @@ public final class UILayer: Layer {
     /// Points to pixels.
     public var scale: Double { max(0.25, context.displayScale * zoom()) }
 
-    public func hitTest(x: Double, y: Double) -> Bool {
+    public func hitTest(x: Double, y: Double, in geometry: LayerGeometry) -> Bool {
         guard !isOpaque else { return true }
         let p = geometry.toPixels(x: x, y: y)
         return root.blocksPointer(x: p.x - geometry.rect.x, y: p.y - geometry.rect.y)
     }
 
+    public func hitTest(x: Double, y: Double) -> Bool { hitTest(x: x, y: y, in: geometry) }
+
     /// Takes keys and text for its focused control (and Tab, to move between controls).
     public var acceptsFocus: Bool { true }
 
-    public func handle(_ event: InputEvent) -> Bool {
-        // The router gives events in the placement's coordinates; the nodes want pixels from the rect's corner.
-        let g = geometry
-        return root.handle(g.toPixels(event).converted(originX: g.rect.x, originY: g.rect.y), scale: scale)
+    public func handle(_ event: InputEvent, in g: LayerGeometry) -> Bool {
+        // The stack gives events in the placement's coordinates; the nodes want pixels from the rect's corner.
+        root.handle(g.toPixels(event).converted(originX: g.rect.x, originY: g.rect.y), scale: scale)
     }
 
+    public func handle(_ event: InputEvent) -> Bool { handle(event, in: geometry) }
+
+    /// Looked up in the app, for calls that don't come with one (the stack's calls do).
     private var geometry: LayerGeometry {
         context.geometry(of: self)
             ?? LayerGeometry(rect: Rect(x: 0, y: 0, width: Double(context.width), height: Double(context.height)))
