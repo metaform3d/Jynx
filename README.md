@@ -9,7 +9,7 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 |---|---|
 | `Sources/JynxCore` | Platform-free basics: `FrameScheduler`, input events, `Mat4`/vectors, `Color`, `AppConfig`, `JSON` (Codable). No Foundation; re-exports the C library for `sin`, `cos`... |
 | `Sources/JynxGPU` | WebGPU-shaped GPU API, held to what WebGL2 can do. `Native/` = wgpu-native; `Web/` = WebGPU or WebGL2, picked at startup. |
-| `Sources/JynxUI` | Retained UI: `Node` tree, stacks, controls, `ForEach`, `ScrollView`, focus, `UIRoot`. Driven by `@Observable` models. |
+| `Sources/JynxUI` | Retained UI: `Node` tree, stacks, `Grid`, controls, `ForEach`, `ScrollView`, focus, `UIRoot`. Driven by `@Observable` models. |
 | `Sources/Jynx2D` | Immediate-mode 2D: `Canvas` (shapes, paths, images, sprites, text), `Sprite`, `Image` (PNG/JPEG decoding), `Font`, `Path`, `Transform2D`. |
 | `Sources/CJynxText` | stb_truetype (public domain) and the built-in font: Noto Sans, subset, SIL OFL 1.1 (`OFL.txt`). |
 | `Sources/CJynxImage` | stb_image v2.34 (public domain / MIT), PNG and JPEG only. |
@@ -325,6 +325,20 @@ HStack {
   them into pixels.
 - Layout: `VStack`/`HStack` (spacing, `alignment`, `justify`), `.flex()`, `Spacer`, `.padding`,
   `.frame(width:height:)`, min/max sizes, `Divider`, `ScrollView` (wheel/touchpad).
+- Grids: `Grid(columns:)` lines children up in columns, filling the cells a row at a time.
+  Forms, settings, legends and keypads are typical uses. A column is `.auto` (as wide as its
+  widest cell), `.fixed(points)` or `.flex(weight)` (a share of what's left). Each can take its
+  own `alignment`; rows default to the height of their tallest cell, or take `rows:` tracks.
+  `.gridSpan(n)` makes a cell take `n` columns, `Node()` leaves a cell empty, and
+  `Grid(equalColumns: 3)` makes a keypad.
+
+  ```swift
+  Grid(columns: [.auto(alignment: .end), .flex()]) {
+      Label("Name");   TextField(text: Binding(model, \.name))
+      Label("Volume"); Slider(value: Binding(model, \.volume))
+      Button("Save") { model.save() }.gridSpan(2)
+  }
+  ```
 - Controls: `Label` (static or bound text, wrapping), `Button`, `Toggle` (checkbox or switch),
   `Slider`, `TextField` (caret, arrows, Home/End, Backspace/Delete, Enter; no selection or
   clipboard yet), `CanvasView` (custom `Canvas` drawing), `AppView` (another app).

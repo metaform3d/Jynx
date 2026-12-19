@@ -48,6 +48,8 @@ open class Node {
     public var flex = 0.0
     /// In a stack: overrides the stack's `alignment` for this node.
     public var alignSelf: Alignment?
+    /// In a `Grid`: how many columns this node's cell takes.
+    public var gridColumnSpan = 1
 
     // MARK: Appearance
 
