@@ -80,6 +80,7 @@ struct UIDemo: App {
 
     init(context: AppContext) {
         let model = TodoModel()  // kept alive by the UI closures, and with it the saved state
+        let confirmClear = Self.addClearConfirmation(context, model: model)
         let ui = UILayer(context: context) {
             VStack(spacing: 14) {
                 HStack {
@@ -131,7 +132,7 @@ struct UIDemo: App {
                         Toggle("Hide finished", isOn: Binding(model.saved, \.hideDone), style: .switch)
                         Toggle("Dark", isOn: Binding(model.saved, \.darkMode), style: .switch)
                         Spacer()
-                        Button("Clear finished", style: .secondary) { model.clearDone() }
+                        Button("Clear finished", style: .secondary, action: confirmClear)
                             .disabled { model.remaining == model.saved.tasks.count }
                     }
                     VStack(spacing: 10) {
@@ -139,7 +140,7 @@ struct UIDemo: App {
                             Toggle("Hide finished", isOn: Binding(model.saved, \.hideDone), style: .switch)
                             Toggle("Dark", isOn: Binding(model.saved, \.darkMode), style: .switch)
                         }
-                        Button("Clear finished", style: .secondary) { model.clearDone() }
+                        Button("Clear finished", style: .secondary, action: confirmClear)
                             .disabled { model.remaining == model.saved.tasks.count }
                     }
                 }
@@ -154,5 +155,30 @@ struct UIDemo: App {
         ui.zoom = { model.saved.zoom }
         ui.theme = { model.saved.darkMode ? .dark : .light }  // swapping it relayouts and redraws everything
         context.addLayer(ui)  // input, layout and drawing need nothing more from the app
+    }
+
+    /// A modal asking before finished tasks are deleted. Returns the action that shows it.
+    static func addClearConfirmation(_ context: AppContext, model: TodoModel) -> @MainActor () -> Void {
+        let finished = { model.saved.tasks.count - model.remaining }
+        // Not opaque: the dimmed list shows around the panel, and clicks there are blocked.
+        let dialog = UILayer(context: context, opaque: false) {
+            VStack(alignment: .center, justify: .center) {
+                VStack(spacing: 14) {
+                    Label("Clear finished tasks?").font(size: 18)
+                    Label { finished() == 1 ? "1 finished task will be deleted." : "\(finished()) finished tasks will be deleted." }
+                        .wrap().foreground(\.mutedText)
+                    HStack { Spacer(); DismissButtons() }  // X (or Escape) cancels; the check mark clears
+                }
+                .padding(20).frame(width: 300).background(\.surface, cornerRadius: 12).border(\.border)
+            }.padding(16)
+        }
+        dialog.zoom = { model.saved.zoom }
+        dialog.theme = { model.saved.darkMode ? .dark : .light }
+        context.addModalLayer("clear finished", dialog)
+        return {
+            context.showModalLayer("clear finished", [.fade]) { result in
+                if result == .ok { model.clearDone() }
+            }
+        }
     }
 }
