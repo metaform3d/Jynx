@@ -1,0 +1,123 @@
+// Typing in the browser through a hidden <input>, so phones and tablets show their keyboard.
+#if os(WASI)
+import JavaScriptKit
+import JynxCore
+
+/// A transparent `<input>` that has the page's focus while the app takes text (a focused
+/// `TextField`, or `AppContext.textInputArea`). A canvas can't bring up an on-screen keyboard;
+/// a focused text input does, and the browser pans the page to keep it in view, so it sits over
+/// the area where the text is.
+///
+/// What is typed into it becomes `.text` events, and deletions become Backspace presses. Soft
+/// keyboards send few useful key events (Android sends "Unidentified" for every letter) and
+/// compose words before committing them, so the input's value is compared with what was last
+/// passed on: text after the common start is new, and characters missing from it were deleted.
+/// When no composition is under way the value goes back to one space, so a Backspace always has
+/// something to delete (and is seen) even when the app's field is already empty.
+@MainActor
+final class WebTextInput {
+    let element: JSObject
+    private let canvas: JSObject
+    private let send: @MainActor (InputEvent) -> Void
+    private var listeners: [JSClosure] = []
+    /// The value, as last passed on.
+    private var mirror = WebTextInput.resting
+    private var shownArea: Rect?
+    private static let resting = " "
+
+    init(canvas: JSObject, send: @escaping @MainActor (InputEvent) -> Void) {
+        self.canvas = canvas
+        self.send = send
+        let document = JSObject.global.document
+        element = document.createElement("input").object!
+        for (name, value) in [
+            ("type", "text"), ("autocomplete", "off"), ("autocorrect", "off"), ("autocapitalize", "off"),
+            ("spellcheck", "false"), ("enterkeyhint", "done"), ("aria-hidden", "true"), ("tabindex", "-1"),
+        ] {
+            _ = element.setAttribute!(name, value)
+        }
+        // Invisible but focusable (not display:none or visibility:hidden, which can't take focus).
+        // 16px text stops iOS zooming in on focus. Taps go through it to the canvas.
+        element.style.object!.cssText = .string("""
+            position: fixed; left: 0; top: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0;
+            opacity: 0; color: transparent; background: transparent; caret-color: transparent;
+            font-size: 16px; outline: none; pointer-events: none; z-index: -1;
+            """)
+        element.value = .string(Self.resting)
+        _ = document.body.appendChild(element)
+
+        listen("input") { [unowned self] e in
+            passOnChanges()
+            if e.isComposing.boolean != true { rest() }
+        }
+        listen("compositionend") { [unowned self] _ in
+            passOnChanges()
+            rest()
+        }
+    }
+
+    var isFocused: Bool { JSObject.global.document.activeElement.object == element }
+
+    /// Focuses the input over `area` (app pixels) while there is one, and blurs it when there
+    /// isn't. On iOS the keyboard only appears for a focus made while handling a tap, so this is
+    /// called after every event as well as every frame.
+    func sync(area: Rect?) {
+        guard let area else {
+            if isFocused { _ = element.blur!() }
+            shownArea = nil
+            return
+        }
+        if area != shownArea {
+            shownArea = area
+            // App pixels -> CSS pixels in the page.
+            let box = canvas.getBoundingClientRect!()
+            let pixels = canvas.width.number ?? 1
+            let ratio = (box.width.number ?? 0) > 0 ? (box.width.number ?? 1) / max(1, pixels) : 1
+            let style = element.style.object!
+            style.left = .string("\((box.left.number ?? 0) + area.x * ratio)px")
+            style.top = .string("\((box.top.number ?? 0) + area.y * ratio)px")
+            style.width = .string("\(max(1, area.width * ratio))px")
+            style.height = .string("\(max(1, area.height * ratio))px")
+        }
+        if !isFocused {
+            rest()
+            let options = JSObject.global.Object.function!.new()
+            options["preventScroll"] = .boolean(false)  // let the browser bring it into view
+            _ = element.focus!(options)
+        }
+    }
+
+    /// Passes on how the value differs from `mirror`: Backspaces for what was removed from the
+    /// end, then the new text.
+    private func passOnChanges() {
+        let value = Array(element.value.string ?? "")
+        let old = Array(mirror)
+        var common = 0
+        while common < min(value.count, old.count), value[common] == old[common] { common += 1 }
+        for _ in common..<old.count {
+            send(.keyDown(.backspace))
+            send(.keyUp(.backspace))
+        }
+        if common < value.count { send(.text(String(value[common...]))) }
+        mirror = String(value)
+    }
+
+    /// Back to the resting value, with the caret at its end.
+    private func rest() {
+        mirror = Self.resting
+        if element.value.string != Self.resting { element.value = .string(Self.resting) }
+        let end = Double(Self.resting.count)
+        _ = element.setSelectionRange!(end, end)
+    }
+
+    private func listen(_ type: String, _ handler: @escaping @MainActor (JSValue) -> Void) {
+        let closure = JSClosure { args in
+            let event = args.first ?? .undefined
+            MainActor.assumeIsolated { handler(event) }
+            return .undefined
+        }
+        listeners.append(closure)
+        _ = element.addEventListener!(type, closure)
+    }
+}
+#endif

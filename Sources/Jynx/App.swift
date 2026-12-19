@@ -68,6 +68,12 @@ public final class AppContext {
 
     /// Whether the app has keyboard focus (in the window, or as a focused `AppView`).
     public var isFocused: Bool { router.isActive }
+
+    /// For an app that edits text itself (not with a `TextField`): set to where the text is
+    /// being typed, in the app's pixels, while it takes text, and back to nil after. On a phone
+    /// or tablet the browser shows its on-screen keyboard meanwhile, and keeps the area in view.
+    /// Layers report their own (see `Layer.textInputArea(in:)`); this is for the app itself.
+    public var textInputArea: Rect?
 }
 
 /// What an app or game does: handle input, update, and draw, in an area of `context.width` x
@@ -192,6 +198,14 @@ public final class AppLayer<A: AppContent>: Layer {
         }
     }
 
+    public func textInputArea(in geometry: LayerGeometry) -> Rect? {
+        // The router works in the app's own pixels; `geometry` maps them to whatever holds the app.
+        guard let area = context.router.textInputArea() else { return nil }
+        let s = geometry.scale
+        return Rect(x: geometry.originX + area.x / s, y: geometry.originY + area.y / s,
+                    width: area.width / s, height: area.height / s)
+    }
+
     fileprivate func drawApp(_ frame: GPUFrame) {
         app.draw(frame)
     }
@@ -244,6 +258,7 @@ private final class AppBase<A: AppContent>: Layer {
     var acceptsFocus: Bool { true }  // the app gets the keys no layer above it uses
     func handle(_ event: InputEvent) -> Bool { owner.handleInApp(event) }
     func draw(_ frame: GPUFrame, in geometry: LayerGeometry) { owner.drawApp(frame) }
+    func textInputArea(in geometry: LayerGeometry) -> Rect? { owner.context.textInputArea }
 }
 
 /// Shared by the runners: one frame of the top-level app into the window.

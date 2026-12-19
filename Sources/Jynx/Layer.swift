@@ -62,6 +62,11 @@ public protocol Layer: AnyObject {
     /// `clipsToRect` is true.
     /// `@Observable` state read here is tracked like the app's: changes draw another frame.
     func draw(_ frame: GPUFrame, in geometry: LayerGeometry)
+    /// Where text is being typed in the layer now, in app pixels (a focused text field's frame),
+    /// or nil when it isn't taking text. Asked about the focused layer after events and frames:
+    /// on a phone or tablet, the browser shows its on-screen keyboard while there is an area,
+    /// and keeps it in view. The default is nil.
+    func textInputArea(in geometry: LayerGeometry) -> Rect?
 }
 
 extension Layer {
@@ -74,6 +79,7 @@ extension Layer {
     public func hitTest(x: Double, y: Double, in geometry: LayerGeometry) -> Bool { hitTest(x: x, y: y) }
     public func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool { handle(event) }
     public func update(_ time: FrameTime) {}
+    public func textInputArea(in geometry: LayerGeometry) -> Rect? { nil }
 }
 
 /// A layer holding layers of its own (`GroupLayer`), so `AppContext.geometry(of:)` can find them.
@@ -335,6 +341,12 @@ class LayerStack {
     /// The top layer taking the pointer at (x, y), in `area`'s pixels.
     private func hit(x: Double, y: Double, _ geometries: [ObjectIdentifier: LayerGeometry]) -> (any Layer)? {
         pointerCandidates.last { takesPointer($0, x: x, y: y, geometries) }
+    }
+
+    /// Where the focused layer takes text, in app pixels (see `Layer.textInputArea(in:)`).
+    func textInputArea() -> Rect? {
+        guard isActive, let focused, let geometry = geometries()[ObjectIdentifier(focused)] else { return nil }
+        return focused.textInputArea(in: geometry)
     }
 
     /// The focused layer, then those below it that accept focus.

@@ -10,26 +10,60 @@ struct DeviceSize {
     let name: String
     let width: Int
     let height: Int
+    let browser: Browser
 
-    /// Common phone and tablet viewports. Browser toolbars take some of the height on the real
-    /// devices, so the space a page gets there is a little less.
+    /// The height a page loses in the device's usual browser with its toolbars showing (as
+    /// they stay on a page that doesn't scroll), in points: status bar, address and tool bars,
+    /// home indicator or navigation bar. Approximate: they vary with OS version and settings.
+    enum Browser {
+        /// Safari on an iPhone with Face ID (status bar, bottom address bar, home indicator).
+        case iPhone
+        /// Safari on an iPhone with a home button.
+        case iPhoneHomeButton
+        /// Chrome on Android with gesture navigation (status bar, address bar, gesture bar).
+        case android
+        /// Safari on an iPad (status bar, tab and address bar).
+        case iPad
+
+        func heightLost(landscape: Bool) -> Int {
+            switch (self, landscape) {
+            case (.iPhone, false): 190
+            case (.iPhoneHomeButton, false): 120
+            case (.iPhone, true), (.iPhoneHomeButton, true): 50  // the status bar hides; a compact address bar
+            case (.android, false): 105
+            case (.android, true): 80
+            case (.iPad, _): 75
+            }
+        }
+    }
+
+    /// Common phone and tablet screens, in full. The "Browser toolbars" menu item takes off
+    /// what the browser covers.
     static let presets = [
-        DeviceSize(name: "Galaxy S24", width: 360, height: 780),
-        DeviceSize(name: "iPhone SE", width: 375, height: 667),
-        DeviceSize(name: "iPhone 15 / 16", width: 393, height: 852),
-        DeviceSize(name: "Pixel 8", width: 412, height: 915),
-        DeviceSize(name: "iPhone 15 Pro Max", width: 430, height: 932),
-        DeviceSize(name: "iPad mini", width: 744, height: 1133),
-        DeviceSize(name: "iPad Air 11\"", width: 820, height: 1180),
+        DeviceSize(name: "Galaxy S24", width: 360, height: 780, browser: .android),
+        DeviceSize(name: "iPhone SE", width: 375, height: 667, browser: .iPhoneHomeButton),
+        DeviceSize(name: "iPhone 15 / 16", width: 393, height: 852, browser: .iPhone),
+        DeviceSize(name: "Pixel 8", width: 412, height: 915, browser: .android),
+        DeviceSize(name: "iPhone 15 Pro Max", width: 430, height: 932, browser: .iPhone),
+        DeviceSize(name: "iPad mini", width: 744, height: 1133, browser: .iPad),
+        DeviceSize(name: "iPad Air 11\"", width: 820, height: 1180, browser: .iPad),
     ]
+
+    /// The window size: turned for landscape, less the browser's toolbars if asked.
+    func size(landscape: Bool, browserToolbars: Bool) -> (width: Int, height: Int) {
+        let (w, h) = landscape ? (height, width) : (width, height)
+        return (w, browserToolbars ? h - browser.heightLost(landscape: landscape) : h)
+    }
 }
 
 /// The tray menu. Window size: "Free" (resizable, as normal) or a device size (the window
 /// snaps to it and can't be resized), optionally turned to landscape. Going back to Free
-/// restores the size (and maximized state) the window had before.
+/// restores the size (and maximized state) the window had before. "Browser toolbars" takes off
+/// the height the device's browser covers, for the space a web page really gets.
 ///
 /// Created in debug builds; `JYNX_DEV_MENU=1` or `0` turns it on or off in any build.
-/// `JYNX_DEVICE="iPhone SE"` (a preset's name, or `"iPhone SE,landscape"`) starts at that size.
+/// `JYNX_DEVICE="iPhone SE"` (a preset's name, optionally followed by `,landscape` and/or
+/// `,browser`) starts at that size.
 @MainActor
 final class DevMenu {
     private let window: OpaquePointer
@@ -38,12 +72,14 @@ final class DevMenu {
     private var freeEntry: OpaquePointer?
     private var deviceEntries: [OpaquePointer] = []
     private var landscapeEntry: OpaquePointer?
+    private var browserEntry: OpaquePointer?
     /// Kept alive while their entries exist (the C callbacks hold unretained pointers).
     private var actions: [MenuAction] = []
 
     /// nil: Free.
     private var device: Int?
     private var landscape = false
+    private var browserToolbars = false
     /// The window as it was when it last left Free.
     private var freeSize: (width: Int32, height: Int32)?
     private var freeMaximized = false
@@ -80,8 +116,10 @@ final class DevMenu {
             print("Jynx: JYNX_DEVICE: no device called '\(parts[0])' (try: \(DeviceSize.presets.map(\.name).joined(separator: ", ")))")
             return
         }
+        let options = Set(parts.dropFirst().map { $0.lowercased() })
+        landscape = options.contains("landscape")
+        browserToolbars = options.contains("browser")
         select(index)
-        if parts.dropFirst().contains(where: { $0.lowercased() == "landscape" }) { setLandscape(true) }
     }
 
     isolated deinit {
@@ -103,6 +141,7 @@ final class DevMenu {
         }
         _ = SDL_InsertTrayEntryAt(sizes, -1, nil, UInt32(SDL_TRAYENTRY_BUTTON))
         landscapeEntry = addCheckbox(sizes, "Landscape") { $0.setLandscape(!$0.landscape) }
+        browserEntry = addCheckbox(sizes, "Browser toolbars (approximate)") { $0.setBrowserToolbars(!$0.browserToolbars) }
         updateChecks()
     }
 
@@ -125,6 +164,8 @@ final class DevMenu {
         for (i, entry) in deviceEntries.enumerated() { SDL_SetTrayEntryChecked(entry, device == i) }
         SDL_SetTrayEntryChecked(landscapeEntry, landscape)
         SDL_SetTrayEntryEnabled(landscapeEntry, device != nil)
+        SDL_SetTrayEntryChecked(browserEntry, browserToolbars)
+        SDL_SetTrayEntryEnabled(browserEntry, device != nil)
     }
 
     // MARK: Window
@@ -133,7 +174,13 @@ final class DevMenu {
         if index == nil, device == nil { updateChecks(); return }  // already free
         if device == nil { rememberFreeSize() }
         device = index
-        if index == nil { landscape = false }
+        if index == nil { landscape = false; browserToolbars = false }
+        apply()
+    }
+
+    private func setBrowserToolbars(_ on: Bool) {
+        guard device != nil else { updateChecks(); return }
+        browserToolbars = on
         apply()
     }
 
@@ -158,12 +205,12 @@ final class DevMenu {
     private func apply() {
         if let device {
             let size = DeviceSize.presets[device]
-            let (w, h) = landscape ? (size.height, size.width) : (size.width, size.height)
+            let (w, h) = size.size(landscape: landscape, browserToolbars: browserToolbars)
             _ = SDL_SetWindowResizable(window, true)  // a fixed window may refuse a new size
             _ = SDL_SetWindowSize(window, Int32(w), Int32(h))
             _ = SDL_SyncWindow(window)
             _ = SDL_SetWindowResizable(window, false)
-            _ = SDL_SetWindowTitle(window, "\(title) — \(size.name) \(w) × \(h)")
+            _ = SDL_SetWindowTitle(window, "\(title) — \(size.name) \(w) × \(h)\(browserToolbars ? " in the browser" : "")")
         } else {
             _ = SDL_SetWindowResizable(window, true)
             if let freeSize { _ = SDL_SetWindowSize(window, freeSize.width, freeSize.height) }

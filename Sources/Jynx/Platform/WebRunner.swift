@@ -87,6 +87,9 @@ final class WebLoop<A: App> {
     var framesDrawn = 0
     var animationFrame: JSClosure?
     var listeners: [JSClosure] = []
+    var textInput: WebTextInput?
+    /// The last pointer position seen, for a cancelled press.
+    var lastPointer: PointerEvent?
     /// `window.__jynx`: frame count and backend, for tests and debugging.
     let stats: JSObject
 
@@ -106,11 +109,28 @@ final class WebLoop<A: App> {
             return .undefined
         }
         let canvas = gpu.canvas
+        // Touches are the app's: otherwise the browser takes a moving finger for panning or
+        // zooming the page, and cancels the app's drag (a slider stops after the first move).
+        canvas.style.object!.touchAction = .string("none")
+        textInput = WebTextInput(canvas: canvas) { [unowned self] in send($0) }
+        // A press on the canvas would take the page's focus from the text input (closing the
+        // on-screen keyboard), as the default action of the mouse event that follows it.
+        listen(canvas, "mousedown", passive: false) { [self] e in
+            if textInput?.isFocused == true { _ = e.preventDefault() }
+        }
+        // iOS shows the keyboard only for a focus made while handling these.
+        listen(canvas, "touchend") { [self] _ in syncTextInput() }
+        listen(canvas, "click") { [self] _ in syncTextInput() }
         listen(canvas, "pointerdown") { [self] e in
             _ = canvas.setPointerCapture!(e.pointerId)  // keep getting moves and the release outside the canvas
             send(.pointerDown(pointer(e, button: e.button.number)))
         }
         listen(canvas, "pointerup") { [self] e in send(.pointerUp(pointer(e, button: e.button.number))) }
+        // The browser or system took the pointer (rare with touch-action: none): end the press
+        // where the pointer last was, so nothing stays pressed.
+        listen(canvas, "pointercancel") { [self] _ in
+            if let last = lastPointer { send(.pointerUp(PointerEvent(x: last.x, y: last.y, button: .primary))) }
+        }
         listen(canvas, "pointermove") { [self] e in
             let pressed = Int(e.buttons.number ?? 0) & 1 != 0
             send(.pointerMove(pointer(e, button: pressed ? 0 : nil)))
@@ -132,20 +152,28 @@ final class WebLoop<A: App> {
         }
         // Not passive: preventDefault() is ignored in a passive listener.
         listen(JSObject.global, "keydown", passive: false) { [self] e in
-            let code = e.code.string ?? "Unknown"
-            send(.keyDown(Key(code: code)))
-            // Typed characters (e.key is the character itself); not shortcuts with Ctrl or Cmd.
-            guard e.ctrlKey.boolean != true, e.metaKey.boolean != true else { return }
+            guard let code = Self.keyCode(e) else { return }
             let key = e.key.string ?? ""
+            // In the text input, typing and Backspace reach the app through it (see WebTextInput).
+            let inTextInput = textInput.map { e.target.object == $0.element } ?? false
+            if inTextInput && key == "Backspace" { return }
+            send(.keyDown(Key(code: code)))
+            let navigation = ["Tab", "Backspace", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+                              "Home", "End", "PageUp", "PageDown", "Enter"].contains(key)
+            if navigation {
+                _ = e.preventDefault()  // keep focus and scrolling in the app
+                return
+            }
+            // Typed characters (e.key is the character itself); not shortcuts with Ctrl or Cmd.
+            guard !inTextInput, e.ctrlKey.boolean != true, e.metaKey.boolean != true else { return }
             if key.count == 1 {
                 send(.text(key))
                 _ = e.preventDefault()  // e.g. Firefox's quick find on "/" or "'"
-            } else if ["Tab", "Backspace", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
-                        "Home", "End", "PageUp", "PageDown", "Enter"].contains(key) {
-                _ = e.preventDefault()  // keep focus and scrolling in the app
             }
         }
-        listen(JSObject.global, "keyup") { [self] e in send(.keyUp(Key(code: e.code.string ?? "Unknown"))) }
+        listen(JSObject.global, "keyup") { [self] e in
+            if let code = Self.keyCode(e) { send(.keyUp(Key(code: code))) }
+        }
         listen(JSObject.global, "blur") { [self] _ in send(.focusLost) }
         listen(JSObject.global, "focus") { [self] _ in send(.focusGained) }
         // The page may be closed or discarded after either of these, without another chance to save.
@@ -168,6 +196,23 @@ final class WebLoop<A: App> {
 
     private func send(_ event: InputEvent) {
         _ = root.handle(event)
+        syncTextInput()
+    }
+
+    /// The text input follows where the app takes text, if anywhere.
+    private func syncTextInput() {
+        let whole = LayerGeometry(rect: Rect(x: 0, y: 0, width: Double(context.width), height: Double(context.height)))
+        textInput?.sync(area: root.textInputArea(in: whole))
+    }
+
+    /// The physical key of a DOM key event, or nil to ignore the event: one that is part of an
+    /// IME composition, or from an on-screen keyboard (no `code`), whose typing arrives through
+    /// the text input instead. Their Enter, Tab and Escape still count.
+    private static func keyCode(_ e: JSValue) -> String? {
+        if e.isComposing.boolean == true || e.keyCode.number == 229 { return nil }
+        if let code = e.code.string, !code.isEmpty { return code }
+        let key = e.key.string ?? ""
+        return ["Enter", "Tab", "Escape"].contains(key) ? key : nil
     }
 
     private func listen(_ target: JSObject, _ type: String, passive: Bool = true, _ handler: @escaping @MainActor (JSValue) -> Void) {
@@ -193,7 +238,9 @@ final class WebLoop<A: App> {
         case 2: mapped = .secondary
         case let other?: mapped = .other(other)
         }
-        return PointerEvent(x: (e.offsetX.number ?? 0) * ratio, y: (e.offsetY.number ?? 0) * ratio, button: mapped)
+        let event = PointerEvent(x: (e.offsetX.number ?? 0) * ratio, y: (e.offsetY.number ?? 0) * ratio, button: mapped)
+        lastPointer = event
+        return event
     }
 
     private func scheduleFrame() {
@@ -210,6 +257,7 @@ final class WebLoop<A: App> {
                 stats["frames"] = .number(Double(framesDrawn))
             }
         }
+        syncTextInput()  // focus can move without an event (a field removed, or focused by the app)
         if frames.needsFrame { scheduleFrame() }
     }
 }

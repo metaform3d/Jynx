@@ -253,6 +253,10 @@ Each app routes its input like this:
   release goes to whoever took its press. Clicking a layer focuses it; before any click, the top
   layer has focus. Layers hear `focusGained` / `focusLost`, also when the window loses focus.
   Forget held keys on `focusLost`.
+- **On-screen keyboard**: while the focused layer reports somewhere it takes text
+  (`Layer.textInputArea(in:)`, as a `UILayer` does for a focused `TextField`), a phone or
+  tablet browser shows its keyboard. An app that edits text itself sets
+  `context.textInputArea` to where the text is while it does.
 
 Positions always arrive in the receiver's own coordinates: pixels from the app's top-left corner
 for the app, the layer's own coordinates for layers (below), points from a node's top-left corner
@@ -476,9 +480,14 @@ Closing the window quits.
 Debug builds put a Jynx icon in the system tray. Its **Window size** submenu holds:
 
 - **Free**: a normal resizable window.
-- Common phone and tablet viewports: Galaxy S24, iPhone SE, iPhone 15/16, Pixel 8,
-  iPhone 15 Pro Max, iPad mini and iPad Air 11".
+- Common phone and tablet screens, at full size: Galaxy S24, iPhone SE, iPhone 15/16,
+  Pixel 8, iPhone 15 Pro Max, iPad mini and iPad Air 11".
 - **Landscape**: rotates the chosen device.
+- **Browser toolbars (approximate)**: takes off the height the device's browser covers with
+  its toolbars showing (status bar, address bar, home indicator or navigation bar), for the
+  space a web page actually gets. Roughly 190 points on a Face ID iPhone, 120 on an iPhone SE,
+  105 on Android and 75 on an iPad; less in landscape. The real figures vary with OS version
+  and settings.
 
 Picking a device snaps the window to that size and stops resizing; the title shows the device.
 Going back to Free restores the last free size, and maximizes the window again if it was
@@ -487,6 +496,7 @@ maximized. The menu is native only. On GNOME you need the AppIndicator extension
 ```bash
 JYNX_DEVICE="iPhone SE" .build/debug/UIDemo          # start at a preset
 JYNX_DEVICE="Pixel 8,landscape" .build/debug/UIDemo
+JYNX_DEVICE="iPhone 15 / 16,browser" .build/debug/UIDemo  # less the browser's toolbars
 JYNX_DEV_MENU=1 .build/release/UIDemo                # force the menu on (0 forces it off)
 ```
 
@@ -506,6 +516,16 @@ with WebGPU off). Add `?gpu=webgl2` or `?gpu=webgpu` to the page URL to force on
 browser console shows which is in use ("Jynx: drawing with …"). `window.__jynx.frames` counts
 drawn frames, handy for checking that an on-demand app is idle. `?preserve` keeps WebGL2's
 drawing buffer so tests can read the canvas (`toDataURL`) while the app idles.
+
+**Typing on phones and tablets.** A canvas can't bring up an on-screen keyboard, so while the
+app takes text an invisible `<input>` sits over the text field and has the page's focus. The
+browser shows its keyboard for it, and scrolls the page to keep the field in view. What is typed
+into the input, including words the keyboard composes and corrects, reaches the app as `text`
+events and Backspace presses. This works the same with a physical keyboard, so desktop IMEs and
+pasting into a text field work too.
+
+Touches on the canvas all go to the app (`touch-action: none`). The browser doesn't pan or
+pinch-zoom the page, and doesn't cancel a drag partway through to do so.
 
 ### Download size
 

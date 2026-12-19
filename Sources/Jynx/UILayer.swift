@@ -84,6 +84,12 @@ public final class UILayer: Layer {
 
     public func handle(_ event: InputEvent) -> Bool { handle(event, in: geometry) }
 
+    public func textInputArea(in g: LayerGeometry) -> Rect? {
+        guard let f = root.textInputFrame else { return nil }
+        let s = scale
+        return Rect(x: g.rect.x + f.x * s, y: g.rect.y + f.y * s, width: f.width * s, height: f.height * s)
+    }
+
     /// Looked up in the app, for calls that don't come with one (the stack's calls do).
     private var geometry: LayerGeometry {
         context.geometry(of: self)

@@ -206,6 +206,13 @@ public final class UIRoot {
         node.handle(event.converted(originX: node.frame.x, originY: node.frame.y))
     }
 
+    /// Where the focused node takes text, in points (its `textInputFrame`), while the UI is
+    /// active; otherwise nil.
+    public var textInputFrame: Rect? {
+        guard isActive, let focused, focused.isEffectivelyEnabled else { return nil }
+        return focused.textInputFrame
+    }
+
     /// Offers a key or text event to the focused node, then its ancestors. Returns the taker.
     private func deliverToFocus(_ event: InputEvent) -> Node? {
         guard isActive, let focused, focused.isEffectivelyEnabled else { return nil }

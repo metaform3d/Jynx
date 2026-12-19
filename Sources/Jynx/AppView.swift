@@ -71,6 +71,17 @@ public final class AppView: Node {
         return embedded.handle(event.converted(originX: 0, originY: 0, scale: root?.scale ?? 1))
     }
 
+    /// Where the embedded app takes text, if it does: its area, converted to points.
+    override public var textInputFrame: Rect? {
+        guard let embedded else { return nil }
+        let s = root?.scale ?? 1
+        let px = pixelRect(scale: s)
+        let inner = LayerGeometry(rect: Rect(x: 0, y: 0, width: Double(px.width), height: Double(px.height)))
+        guard let area = embedded.textInputArea(in: inner) else { return nil }
+        return Rect(x: Double(px.x) / s + area.x / s, y: Double(px.y) / s + area.y / s,
+                    width: area.width / s, height: area.height / s)
+    }
+
     override public func focusChanged() {
         _ = embedded?.handle(isFocused ? .focusGained : .focusLost)
     }

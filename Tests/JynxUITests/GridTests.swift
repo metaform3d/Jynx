@@ -180,3 +180,29 @@ private final class Natural: Node {
         #expect(selector?.options.count == 1)
     }
 }
+
+@MainActor
+@Suite struct TextInputFrameTests {
+    @Test func theFocusedTextFieldTakesText() {
+        let field = TextField(text: .constant(""))
+        let button = Button("OK") {}
+        let root = UIRoot(content: VStack(alignment: .start, children: [field, button]))
+        root.layout(width: 300, height: 200)
+        #expect(root.textInputFrame == nil)
+        press(root, center(field).0, center(field).1)
+        #expect(root.textInputFrame == field.frame)
+        press(root, center(button).0, center(button).1)  // a button doesn't take text
+        #expect(root.textInputFrame == nil)
+    }
+
+    @Test func noneWhileTheUIIsInactive() {
+        let field = TextField(text: .constant(""))
+        let root = UIRoot(content: field)
+        root.layout(width: 300, height: 200)
+        root.focus(field)
+        root.handle(.focusLost, scale: 1)
+        #expect(root.textInputFrame == nil)
+        root.handle(.focusGained, scale: 1)
+        #expect(root.textInputFrame == field.frame)
+    }
+}

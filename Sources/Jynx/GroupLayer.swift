@@ -111,6 +111,10 @@ public final class GroupLayer: Layer {
         stack.draw(stack.all[...], into: frame, geometries: stack.geometries())
     }
 
+    public func textInputArea(in geometry: LayerGeometry) -> Rect? {
+        placed(geometry).textInputArea()
+    }
+
     /// The stack, placed where the group is: sublayers in the root's rect, the root where the group is.
     private func placed(_ geometry: LayerGeometry) -> LayerStack {
         stack.area = geometry.rect

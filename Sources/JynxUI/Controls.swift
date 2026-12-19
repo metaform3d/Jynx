@@ -373,6 +373,7 @@ open class TextField: Node {
     override open var isInteractive: Bool { true }
     override open var acceptsFocus: Bool { true }
     override open var showsFocusRing: Bool { false }  // the border shows focus
+    override open var textInputFrame: Rect? { frame }
 
     override open func measureContent(_ available: Size) -> Size {
         Size(width: available.width.isFinite ? min(available.width, 200) : 200,
