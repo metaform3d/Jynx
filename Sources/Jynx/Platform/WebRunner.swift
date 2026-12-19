@@ -29,7 +29,7 @@ enum PlatformRunner {
         }()
 
         // `?preserve` keeps WebGL2's drawing buffer, so tests can read the canvas while the app idles.
-        let preserve = (JSObject.global.location.search.string ?? "").contains("preserve")
+        let preserve = pageParameters.has!("preserve").boolean ?? false
         let gpu = try await GPUContext.create(canvas: canvas, preference: graphicsPreference(), preserveDrawingBuffer: preserve)
         print("Jynx: drawing with \(gpu.backendName)")
         let frames = FrameScheduler(policy: A.config.frames)
@@ -42,10 +42,17 @@ enum PlatformRunner {
 
     /// `?gpu=webgl2` or `?gpu=webgpu` in the page URL forces one API (for testing).
     private static func graphicsPreference() -> WebGraphicsPreference {
-        let search = JSObject.global.location.search.string ?? ""
-        if search.contains("gpu=webgl2") { return .webgl2 }
-        if search.contains("gpu=webgpu") { return .webgpu }
-        return .automatic
+        switch pageParameters.get!("gpu").string {
+        case "webgl2": .webgl2
+        case "webgpu": .webgpu
+        default: .automatic
+        }
+    }
+
+    /// The page URL's query parameters (`?gpu=webgl2&preserve`), parsed by the browser.
+    /// (Not `String.contains`: that comes from _StringProcessing, which costs ~1 MB of wasm.)
+    private static var pageParameters: JSObject {
+        JSObject.global.URLSearchParams.function!.new(JSObject.global.location.search)
     }
 
     static func showError(_ message: String) {

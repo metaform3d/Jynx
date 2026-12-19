@@ -28,8 +28,15 @@ if [[ "$ROOT" != "$JYNX_ROOT" ]] && ! grep -q 'swiftwasm/JavaScriptKit' Package.
   exit 1
 fi
 
+# Swift imports _StringProcessing (regex support) into every module, and linking it costs about
+# 15% of the wasm (1 MB of code, plus Unicode name tables) even when nothing uses it. Turning the
+# implicit import off drops it. Code that needs it (String.contains("text"), Regex, split on a
+# String...) says `import _StringProcessing` and pays for it.
+SIZE_FLAGS=(-Xswiftc -Xfrontend -Xswiftc -disable-implicit-string-processing-module-import)
+
 # Separate scratch path: sharing .build with native builds makes the plugin clean it every switch.
-swift package --scratch-path .build/wasm --swift-sdk "$SDK" js --product "$PRODUCT" --use-cdn -c "$CONFIG"
+swift package --scratch-path .build/wasm --swift-sdk "$SDK" "${SIZE_FLAGS[@]}" \
+  js --product "$PRODUCT" --use-cdn -c "$CONFIG"
 
 OUT="$ROOT/dist/$PRODUCT"
 rm -rf "$OUT"; mkdir -p "$OUT"
@@ -49,6 +56,17 @@ print(next(t["path"] for t in d["targets"] if t["name"] == product["targets"][0]
 if [[ -d "$TARGET_DIR/Assets" ]]; then cp -R "$TARGET_DIR/Assets" "$OUT/assets"; fi
 
 WASM="$(find "$OUT/Package" -name '*.wasm' | head -1)"
+if [[ "$CONFIG" == release ]]; then
+  # The plugin runs wasm-opt -Os; -Oz run to a fixed point takes off about 2% more.
+  if command -v wasm-opt >/dev/null; then
+    wasm-opt -Oz --converge "$WASM" -o "$WASM.opt" && mv "$WASM.opt" "$WASM"
+  else
+    echo "wasm-opt not found: skipping the extra size pass (apt: binaryen)"
+  fi
+  # Precompressed copies, for servers that can send them (Content-Encoding: br / gzip).
+  brotli -f -q 11 -k "$WASM"
+  gzip -f -9 -k "$WASM"
+fi
 RAW=$(stat -c %s "$WASM")
 BR=$(brotli -c "$WASM" | wc -c)
 printf 'Built %s (%s): wasm %.2f MB, brotli %.2f MB\n' "$PRODUCT" "$CONFIG" \

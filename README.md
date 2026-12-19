@@ -507,6 +507,20 @@ browser console shows which is in use ("Jynx: drawing with …"). `window.__jynx
 drawn frames, handy for checking that an on-demand app is idle. `?preserve` keeps WebGL2's
 drawing buffer so tests can read the canvas (`toDataURL`) while the app idles.
 
+### Download size
+
+Most of the wasm is the Swift standard library, not Jynx. The build keeps it down in three ways:
+
+- **No automatic `_StringProcessing`.** Swift normally imports the regex module everywhere,
+  and linking it costs about 15% even when nothing uses it, so web builds turn that import off.
+  Code that needs it (`String.contains("text")`, `Regex`, splitting on a string) has to say
+  `import _StringProcessing` itself, or it won't compile for the web. `contains` with a
+  single `Character` doesn't need it.
+- **An extra `wasm-opt -Oz` pass** on release builds (about 2% more; needs `binaryen`).
+- **Precompressed copies:** release builds also write `<App>.wasm.br` and `.wasm.gz` beside the
+  wasm, for a server that can send them with `Content-Encoding`. Brotli shrinks the wasm to
+  about a quarter, so serve one of these wherever you can.
+
 ### Testing the WebGPU path in Chrome on this machine
 
 Turn WebGPU on with flags. On this laptop (Intel UHD 630 + NVIDIA RTX 2080 hybrid graphics)
