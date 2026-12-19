@@ -203,6 +203,12 @@ settings.reset()                                             // back to the defa
 - `SavedState.store` is a `StateStore`; replace it (with `MemoryStateStore()` in tests, say)
   before making any `Persistent`, or pass `store:` to one.
 
+### Dates
+
+`LocalDate.today()` gives today's year, month (1...12) and day in the user's time zone, without
+Foundation: `localtime_r` natively (honours `TZ`), JavaScript's `Date` in the browser (WASI's C
+library has no time zones). `LocalDate` is `Comparable` and prints as ISO 8601 ("2026-12-18").
+
 ## Layers and input
 
 An app doesn't relay input or drawing to the things it contains. It registers them as
