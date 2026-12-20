@@ -13,6 +13,13 @@ public final class UIRoot {
     public var theme: Theme { didSet { setNeedsLayout() } }
     /// Size in points, from the last `layout`.
     public private(set) var size = Size.zero
+    /// The smallest scale the UI may shrink to so that its content fits `size` (1, the
+    /// default, never shrinks). With 0.8: content that fits at 0.85 is drawn at 0.85; content
+    /// that would need 0.7 is drawn at 0.8 and clipped. The content is laid out in
+    /// `size / fitScale` points.
+    public var autoScale = 1.0 { didSet { if autoScale != oldValue { setNeedsLayout() } } }
+    /// The scale chosen by the last `layout` (see `autoScale`): 1 when the content fits.
+    public private(set) var fitScale = 1.0
     /// Called when the UI wants a frame drawn (connect it to `FrameScheduler.requestFrame`).
     public var onNeedsFrame: (@MainActor () -> Void)?
     /// Closes the modal layer this UI is shown in, with a result: what `DismissButton` and an
@@ -32,7 +39,7 @@ public final class UIRoot {
     /// Whether the UI has keyboard focus (in the window, and among the window's layers).
     /// While inactive, the focused node keeps its place but `isFocused` is false.
     public private(set) var isActive = true
-    /// Pixels per point, from the last `handle` or `draw`.
+    /// Pixels per point, from the last `handle` or `draw`, including `fitScale`.
     public private(set) var scale = 1.0
     private var shiftDown = false
     private var lastPointer: (x: Double, y: Double)?
@@ -74,7 +81,8 @@ public final class UIRoot {
         isLayingOut = true
         withObservationTracking {
             content.prepareTree()
-            content.place(Rect(x: 0, y: 0, width: size.width, height: size.height))
+            fitScale = chooseFitScale()
+            content.place(Rect(x: 0, y: 0, width: size.width / fitScale, height: size.height / fitScale))
         } onChange: { [weak self] in
             Task { @MainActor in self?.setNeedsLayout() }
         }
@@ -82,11 +90,33 @@ public final class UIRoot {
         if let p = lastPointer, pressed == nil { updateHover(x: p.x, y: p.y) }  // things may have moved
     }
 
-    /// Records the tree's drawing, scaled from points to pixels by `scale`.
+    /// The largest scale in `autoScale...1` at which the content fits `size`, or `autoScale`
+    /// if it doesn't fit even then. A `SizeSelector` in the tree tries its own options first:
+    /// the UI shrinks only if none fits at full size.
+    private func chooseFitScale() -> Double {
+        let minScale = min(1, max(0.01, autoScale))
+        guard minScale < 1, size.width > 0, size.height > 0 else { return 1 }
+        func fits(_ s: Double) -> Bool {
+            let available = Size(width: size.width / s, height: size.height / s)
+            return SizeSelector.fits(content.measure(available), in: available)
+        }
+        if fits(1) { return 1 }
+        if !fits(minScale) { return minScale }
+        // Fits at `low`, not at `high`. Wrapping text makes the fit depend on the width,
+        // so search rather than compute it from one measurement.
+        var low = minScale, high = 1.0
+        while high - low > 0.002 {
+            let mid = (low + high) / 2
+            if fits(mid) { low = mid } else { high = mid }
+        }
+        return low
+    }
+
+    /// Records the tree's drawing, scaled from points to pixels by `scale` (and `fitScale`).
     public func draw(_ canvas: Canvas, scale: Double) {
-        self.scale = scale
+        self.scale = scale * fitScale
         canvas.withState {
-            canvas.scale(scale)
+            canvas.scale(self.scale)
             content.render(canvas)
         }
     }
@@ -94,7 +124,8 @@ public final class UIRoot {
     // MARK: Input
 
     /// Routes an event into the tree. Positions are in pixels from the UI's top-left corner;
-    /// each node gets them in its own coordinates, in points. Returns true if the UI used it.
+    /// each node gets them in its own coordinates, in points (shrunk by `fitScale`). Returns
+    /// true if the UI used it.
     ///
     /// - Pointer: moves, presses and releases go to the interactive node under the pointer,
     ///   which also gets `pointerEnter` / `pointerExit` as the pointer comes and goes. A press
@@ -105,8 +136,8 @@ public final class UIRoot {
     ///   is shown in (as `.cancel`), or else clears the focus.
     @discardableResult
     public func handle(_ event: InputEvent, scale: Double) -> Bool {
-        self.scale = scale
-        let event = event.converted(originX: 0, originY: 0, scale: 1 / scale)
+        self.scale = scale * fitScale
+        let event = event.converted(originX: 0, originY: 0, scale: 1 / self.scale)
         switch event {
         case .pointerEnter(let p), .pointerMove(let p):
             lastPointer = (p.x, p.y)
@@ -206,11 +237,11 @@ public final class UIRoot {
         node.handle(event.converted(originX: node.frame.x, originY: node.frame.y))
     }
 
-    /// Where the focused node takes text, in points (its `textInputFrame`), while the UI is
-    /// active; otherwise nil.
+    /// Where the focused node takes text, in the root's points (its `textInputFrame` times
+    /// `fitScale`), while the UI is active; otherwise nil.
     public var textInputFrame: Rect? {
-        guard isActive, let focused, focused.isEffectivelyEnabled else { return nil }
-        return focused.textInputFrame
+        guard isActive, let focused, focused.isEffectivelyEnabled, let f = focused.textInputFrame else { return nil }
+        return Rect(x: f.x * fitScale, y: f.y * fitScale, width: f.width * fitScale, height: f.height * fitScale)
     }
 
     /// Offers a key or text event to the focused node, then its ancestors. Returns the taker.

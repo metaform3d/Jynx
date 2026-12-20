@@ -25,6 +25,13 @@ public final class UILayer: Layer {
     /// Extra magnification on top of the display scale (1 = normal). Read during drawing,
     /// so it can come from `@Observable` state.
     public var zoom: @MainActor () -> Double = { 1 }
+    /// The smallest scale the UI may shrink to when its content doesn't fit (1, the default,
+    /// never shrinks): with 0.8, content that fits at 0.85 is drawn at 0.85, and content that
+    /// would need 0.7 is drawn at 0.8 and clipped. On top of `zoom`. See `UIRoot.autoScale`.
+    public var autoScale: Double {
+        get { root.autoScale }
+        set { root.autoScale = newValue }
+    }
     /// The theme, read during drawing: `ui.theme = { model.dark ? .dark : .light }` follows
     /// `@Observable` state.
     public var theme: @MainActor () -> Theme
@@ -106,7 +113,7 @@ public final class UILayer: Layer {
         let s = scale
         let rect = geometry.rect
         root.layout(width: rect.width / s, height: rect.height / s)
-        renderAppViews(frame, scale: s)
+        renderAppViews(frame, scale: s * root.fitScale)
         // Covering the whole frame, an opaque UI can clear it; otherwise it fills only its rect.
         let fillsFrame = rect == Rect(x: 0, y: 0, width: Double(frame.width), height: Double(frame.height))
         frame.renderPass(clear: isOpaque && fillsFrame ? root.theme.background : nil) { pass in

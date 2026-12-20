@@ -97,6 +97,38 @@ func center(_ node: Node) -> (Double, Double) { (node.frame.x + node.frame.width
         #expect(scroll.offset == 138)  // its bottom (250) plus an 8-point margin at the viewport's bottom
         #expect(buttons[4].frame.maxY <= 120)
     }
+
+    @Test func autoScaleShrinksToFit() {
+        let box = Node().frame(width: 200, height: 100)
+        let root = UIRoot(content: HStack(children: [box]))
+        root.layout(width: 300, height: 100)
+        #expect(root.fitScale == 1)  // fits: autoScale is off by default anyway
+
+        root.autoScale = 0.5
+        root.layout(width: 170, height: 100)
+        #expect(abs(root.fitScale - 0.85) < 0.005)  // largest scale that fits
+        #expect(box.frame.width == 200)
+
+        root.layout(width: 80, height: 100)
+        #expect(root.fitScale == 0.5)  // would need 0.4: stops at autoScale and clips
+
+        root.layout(width: 400, height: 200)
+        #expect(root.fitScale == 1)  // never grows
+    }
+
+    @Test func autoScaleConvertsInput() {
+        var clicks = 0
+        let button = Button("Go") { clicks += 1 }.frame(width: 200, height: 40)
+        let root = UIRoot(content: VStack(alignment: .start, children: [button]))
+        root.autoScale = 0.5
+        root.layout(width: 100, height: 100)
+        #expect(root.fitScale == 0.5)
+        // The button's centre (100, 20) in points is drawn at (50, 10): click there.
+        root.handle(.pointerDown(PointerEvent(x: 50, y: 10, button: .primary)), scale: 1)
+        root.handle(.pointerUp(PointerEvent(x: 50, y: 10, button: .primary)), scale: 1)
+        #expect(clicks == 1)
+        #expect(root.scale == 0.5)
+    }
 }
 
 @MainActor

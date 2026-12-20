@@ -421,7 +421,8 @@ HStack {
 ```
 
 - Units are points: `AppContext.displayScale` (HiDPI, browser zoom) and `UILayer.zoom` turn
-  them into pixels.
+  them into pixels. `ui.autoScale = 0.8` lets a UI that doesn't fit its area shrink, down to
+  80%, until it does; past that it stays at 80% and clips.
 - Layout: `VStack`/`HStack` (spacing, `alignment`, `justify`), `.flex()`, `Spacer`, `.padding`,
   `.frame(width:height:)`, min/max sizes, `Divider`, `ScrollView` (wheel/touchpad).
 - Grids: `Grid(columns:)` lines children up in columns, filling the cells a row at a time.
