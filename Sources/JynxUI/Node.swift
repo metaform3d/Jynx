@@ -263,13 +263,17 @@ open class Node {
     open func focusChanged() {}
 
     /// Whether this node stops the pointer at a point (root coordinates): it, or a visible
-    /// descendant there, is enabled and interactive or has a background or border.
+    /// descendant there, is enabled and interactive, has a background or border, or draws
+    /// a shape or image.
     func blocksPointer(x: Double, y: Double) -> Bool {
         guard !isHidden, frame.contains(x: x, y: y) else { return false }
         if children.contains(where: { $0.blocksPointer(x: x, y: y) }) { return true }
         return (isInteractive && isEffectivelyEnabled) || background != nil || themeBackground != nil
-            || borderColor != nil || themeBorder != nil
+            || borderColor != nil || themeBorder != nil || drawsOpaqueContent
     }
+
+    /// Whether `draw(in:)` covers the frame, so it stops the pointer like a background does.
+    var drawsOpaqueContent: Bool { false }
 
     /// The deepest visible node at a point; with `interactiveOnly`, the deepest enabled interactive one.
     func hitTest(x: Double, y: Double, interactiveOnly: Bool) -> Node? {

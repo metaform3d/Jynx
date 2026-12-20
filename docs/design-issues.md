@@ -49,6 +49,28 @@ rebuild a tree. It patches modals; it doesn't fix the model.
 **To decide:** which model the library aims for. Once that's settled, decide whether
 `addModalLayer(_:make:)` stays or is replaced.
 
+### Shapes have no size of their own, unlike SwiftUI's
+
+*Raised 2026-12-20, with the shape and image nodes (Shapes.swift).*
+
+In SwiftUI a shape takes all the space it's offered, so `Circle()` alone fills its
+container. In JynxUI a `Shape` has no size of its own (like an empty `Node`): it gets
+its size from `.frame`, from `.flex()`, or from its children (`Capsule { Label(...) }`).
+In a stack, a bare `Circle()` gets no space at all, and nothing warns about it.
+
+**Why it's this way:** JynxUI's stacks measure each child against the remaining space.
+A shape that claimed all of it would push its siblings out, and there's no SwiftUI-style
+negotiation to share that space.
+
+**Options:**
+
+1. **Keep it,** and document it (the current state).
+2. **Make shapes flexible by default** (`flex = 1`, as `Spacer` is), so they share
+   leftover space in a stack. That's closer to SwiftUI, but a shape used as a badge
+   around a label would then stretch unless given `.flex(0)`.
+3. **Warn in debug builds** when a shape with no fixed size and no children gets a zero
+   frame.
+
 ## Resolved
 
 _None yet._

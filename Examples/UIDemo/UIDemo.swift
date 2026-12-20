@@ -98,7 +98,10 @@ struct UIDemo: App {
                             canvas.stroke(arc, color: Color(hex: 0x29B36B), lineWidth: 4)
                         }
                     }
-                    Label { model.remaining == 1 ? "1 left" : "\(model.remaining) left" }.foreground(\.mutedText)
+                    Capsule {  // a shape sized by its child: a pill behind the count
+                        Label { model.remaining == 1 ? "1 left" : "\(model.remaining) left" }.foreground(\.mutedText)
+                    }
+                    .fill(\.control).padding(horizontal: 10, vertical: 3)
                 }
 
                 HStack {

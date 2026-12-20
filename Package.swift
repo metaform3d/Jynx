@@ -55,7 +55,7 @@ let package = Package(
         .target(name: "Jynx2D", dependencies: ["JynxCore", "JynxGPU", "CJynxText", "CJynxImage"], plugins: ["JynxShaders"]),
 
         // Retained UI: a node tree with layout, controls, focus and @Observable-driven updates.
-        .target(name: "JynxUI", dependencies: ["JynxCore", "Jynx2D"]),
+        .target(name: "JynxUI", dependencies: ["JynxCore", "JynxGPU", "Jynx2D"]),
 
         // App/game entry points and the platform run loops (SDL3 native, requestAnimationFrame web).
         .target(
