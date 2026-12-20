@@ -106,4 +106,40 @@ import Testing
         stack.shown.append(ModalStack.Entry(name: "b", layer: StubLayer("b", log: &unused), options: [.onDemand], completion: { _ in }))
         #expect(stack.pausesApp)
     }
+
+    @Test func aFactoryMakesAFreshLayerEachTime() {
+        let stack = ModalStack()
+        var unused: [String] = []
+        var made = 0
+        stack.registered["month"] = .factory {
+            made += 1
+            return StubLayer("month \(made)", log: &unused)
+        }
+        let first = stack.makeLayer(named: "month") as? StubLayer
+        let second = stack.makeLayer(named: "month") as? StubLayer
+        #expect(first?.name == "month 1")
+        #expect(second?.name == "month 2")
+        #expect(first !== second)
+        #expect(stack.makeLayer(named: "missing") == nil)
+    }
+
+    @Test func aRegisteredLayerIsTheSameEachTime() {
+        let stack = ModalStack()
+        var unused: [String] = []
+        let layer = StubLayer("settings", log: &unused)
+        stack.registered["settings"] = .layer(layer)
+        #expect(stack.makeLayer(named: "settings") === layer)
+        #expect(stack.makeLayer(named: "settings") === layer)
+        #expect(stack.name(of: layer) == "settings")
+    }
+
+    @Test func aFactoryLayerIsNamedOnlyWhileShown() {
+        let stack = ModalStack()
+        var unused: [String] = []
+        stack.registered["month"] = .factory { StubLayer("month", log: &unused) }
+        let layer = stack.makeLayer(named: "month")!
+        #expect(stack.name(of: layer) == nil)
+        stack.shown.append(ModalStack.Entry(name: "month", layer: layer, options: [], completion: { _ in }))
+        #expect(stack.name(of: layer) == "month")
+    }
 }

@@ -32,7 +32,14 @@ final class ModalStack {
         var animation: AnimationToken?
     }
 
-    var registered: [String: any Layer] = [:]
+    /// What `addModalLayer` registered under a name: a layer made once, or a function that
+    /// makes a fresh one each time it's shown.
+    enum Source {
+        case layer(any Layer)
+        case factory(@MainActor () -> any Layer)
+    }
+
+    var registered: [String: Source] = [:]
     var shown: [Entry] = []
     /// The frame policy to restore once no modal pauses the app.
     var savedPolicy: FramePolicy?
@@ -43,6 +50,23 @@ final class ModalStack {
     var pausesApp: Bool { shown.contains { $0.options.contains(.onDemand) } }
 
     func entry(for layer: any Layer) -> Entry? { shown.first { $0.layer === layer } }
+
+    /// The layer to show for `name`: the registered one, or a new one from its factory.
+    func makeLayer(named name: String) -> (any Layer)? {
+        switch registered[name] {
+        case .layer(let layer): layer
+        case .factory(let make): make()
+        case nil: nil
+        }
+    }
+
+    /// The name `layer` is registered under, or is shown under if a factory made it.
+    func name(of layer: any Layer) -> String? {
+        if let entry = entry(for: layer) { return entry.name }
+        return registered.first {
+            if case .layer(let registered) = $0.value { registered === layer } else { false }
+        }?.key
+    }
 
     /// Advances the fades in.
     func update(_ time: FrameTime) {
@@ -60,6 +84,11 @@ extension AppContext {
     /// or get input until `showModalLayer(name)`. Registering another layer under the same name
     /// replaces it.
     ///
+    /// The layer is made once and kept, so its UI shows whatever it was built with: closures
+    /// (`Label { model.title }`) follow state, but the tree's structure doesn't change. For a
+    /// modal whose content depends on state at the moment it's shown, register a factory with
+    /// `addModalLayer(_:make:)` instead.
+    ///
     /// A modal layer, while shown, is above every other layer (whatever their `zIndex`) and
     /// gets all the input: nothing below it can be clicked or typed into until it's dismissed.
     /// Modals shown while another is up stack on top of it; only the top one gets input, and
@@ -69,7 +98,24 @@ extension AppContext {
             clientAPIUsageError("addModalLayer(\"\(name)\"): the layer was already added with addLayer, so it's "
                                 + "always shown; a modal layer is added only with addModalLayer")
         }
-        modals.registered[name] = layer
+        modals.registered[name] = .layer(layer)
+    }
+
+    /// Registers a modal layer called `name` that's made afresh by `make` each time
+    /// `showModalLayer(name)` shows it, and let go when it's dismissed. Use it for a modal
+    /// built from state: set the state, then show the modal, and the new layer is built from it.
+    ///
+    ///     context.addModalLayer("month") {
+    ///         UILayer(context: context, opaque: false) { MonthView(model.selectedMonth) }
+    ///     }
+    ///     ...
+    ///     model.selectedMonth = 3
+    ///     context.showModalLayer("month")
+    ///
+    /// Registering another layer or factory under the same name replaces it; one that's shown
+    /// stays up until it's dismissed.
+    public func addModalLayer(_ name: String, make: @escaping @MainActor () -> any Layer) {
+        modals.registered[name] = .factory(make)
     }
 
     /// Unregisters a modal layer, dismissing it (as `.cancel`) first if it's shown.
@@ -82,20 +128,28 @@ extension AppContext {
 
     /// Shows the modal layer registered as `name` on top of everything, until it's dismissed
     /// with `dismissModalLayer` (or a `DismissButton` or Escape in a `UILayer`). Then
-    /// `completion` gets the result. Showing a modal that's already shown does nothing.
+    /// `completion` gets the result. Showing a modal that's already shown does nothing. A modal
+    /// registered with a factory gets a new layer from it now.
     ///
     ///     context.showModalLayer("settings", [.onDemand, .fade]) { result in
     ///         if result == .ok { model.apply() }
     ///     }
     public func showModalLayer(_ name: String, _ options: ModalOptions = [.fade],
                                completion: @escaping @MainActor (ModalResult) -> Void = { _ in }) {
-        guard let layer = modals.registered[name] else {
+        guard modals.registered[name] != nil else {
             let known = modals.registered.keys.sorted().map { "\"\($0)\"" }.joined(separator: ", ")
             clientAPIUsageError("showModalLayer: no modal layer called \"\(name)\" "
                                 + (known.isEmpty ? "(none have been added with addModalLayer)" : "(there are: \(known))"))
             return
         }
-        guard modals.entry(for: layer) == nil else { return }
+        // Checked before making the layer, so a factory isn't called for a modal that's up.
+        guard !modals.shown.contains(where: { $0.name == name }) else { return }
+        guard let layer = modals.makeLayer(named: name), modals.entry(for: layer) == nil else { return }
+        if router.contains(layer) {
+            clientAPIUsageError("showModalLayer(\"\(name)\"): the layer was added with addLayer, so it's always "
+                                + "shown; a modal layer's factory must make a layer that isn't added")
+            return
+        }
         if options.contains(.onDemand), !modals.pausesApp {
             modals.savedPolicy = frames.policy
             frames.policy = .onDemand

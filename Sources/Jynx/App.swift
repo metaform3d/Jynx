@@ -41,7 +41,7 @@ public final class AppContext {
     /// Adds `layer` on top of the others with the same `zIndex` (0, over the app, by default).
     /// Can be called from the app's `init`.
     public func addLayer(_ layer: any Layer) {
-        if let name = modals.registered.first(where: { $0.value === layer })?.key {
+        if let name = modals.name(of: layer) {
             clientAPIUsageError("addLayer: the layer is the modal layer \"\(name)\"; it's shown by showModalLayer, "
                                 + "and adding it as well would show it all the time")
             return
