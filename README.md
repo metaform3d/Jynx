@@ -11,12 +11,14 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 | `Sources/JynxGPU` | WebGPU-shaped GPU API, held to what WebGL2 can do. `Native/` = wgpu-native; `Web/` = WebGPU or WebGL2, picked at startup. |
 | `Sources/JynxUI` | Retained UI: `Node` tree, stacks, `Grid`, controls, `ForEach`, `ScrollView`, focus, `UIRoot`. Driven by `@Observable` models. |
 | `Sources/Jynx2D` | Immediate-mode 2D: `Canvas` (shapes, paths, images, sprites, text), `Sprite`, `Image` (PNG/JPEG decoding), `Font`, `Path`, `Transform2D`. |
+| `Sources/JynxAudio` | Sound: `Audio` (output), `Sound` (decoded files, samples), `Tone`, `SoundPlayer`, `AudioGroup`, `Envelope` (ADSR). Natively SDL3 audio with a Swift `Mixer`; in the browser, Web Audio nodes. |
+| `Sources/CJynxAudio` | stb_vorbis v1.25 (public domain / MIT): Ogg Vorbis decoding, native builds only. |
 | `Sources/CJynxText` | stb_truetype (public domain) and the built-in font: Noto Sans, subset, SIL OFL 1.1 (`OFL.txt`). |
 | `Sources/CJynxImage` | stb_image v2.34 (public domain / MIT), PNG and JPEG only. |
 | `Plugins/JynxShaders`, `Sources/JynxShaderTool` | Build plugin: each `.wgsl` file becomes `ShaderSource.<name>`, with GLSL for WebGL2 made by naga. |
 | `Sources/Jynx` | `App` protocol, layers and input routing (`Layer`, `UILayer`, `AppView`), and the run loops: `Platform/SDLRunner.swift` (native), `Platform/WebRunner.swift` (browser), `Platform/SDLMainExecutor.swift` (main-actor tasks natively). |
 | `Sources/CWGPU`, `Sources/CSDL3` | C module maps for wgpu-native and SDL3. |
-| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in an adaptive UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`). |
+| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in an adaptive UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`), `AudioDemo` (music and effects from `Assets/`, groups, a keyboard synth with an ADSR envelope). |
 | `Tests/` | Unit tests (`swift test`). |
 | `Web/index.html` | Page template for browser builds. |
 | `Scripts/` | Build, run and serve scripts. |
@@ -145,7 +147,8 @@ target: `exclude: ["Assets"]` in Package.swift). Load them by path within it:
 
 ```swift
 let assets = Assets(context)                         // in init(context:)
-Task { model.sheet = try await assets.image("ball-sheet.png") }  // or assets.data(_:) for bytes
+Task { model.sheet = try await assets.image("ball-sheet.png") }  // or assets.data(_:) for bytes,
+                                                                 // assets.sound(_:) for audio
 ```
 
 Natively they come from `$JYNX_ASSETS`, else an `assets` folder next to the executable (copy
@@ -153,6 +156,42 @@ them there to ship), else the source's `Assets` folder (so `swift run` needs no 
 browser they are fetched from `assets/`, which `Scripts/build-web.sh` fills from the product's
 `Assets` folder. Loading is `async` because the browser only fetches that way; keep loaded
 things in an `@Observable` model and the frame after loading draws them.
+
+## Sound
+
+`context.audio` (the process-wide `Audio.shared`) plays sounds and tones:
+
+```swift
+let coin = try await assets.sound("coin.wav")       // WAV or Ogg Vorbis everywhere
+context.audio.play(coin, pan: -0.5, rate: 1.2)      // fire and forget, in .effects
+
+let music = SoundPlayer(try await assets.sound("theme.ogg"), in: .music, loops: true)
+music.play(); music.pause(); music.play()           // carries on where it was
+music.stop(fadeOut: 2)                              // fades, then stopped; onFinish is called
+music.rate = 1.1; music.seek(to: 30); music.position
+```
+
+- **Sounds** come from files (`Assets.sound`, `Sound.decode`) or from samples made in code
+  (`Sound(samples:channels:sampleRate:)`, `Sound.noise()`). Natively WAV (integer or float)
+  and Ogg Vorbis decode; the browser decodes whatever it supports (also MP3 and AAC). Files are
+  decoded whole into memory: fine for effects and short loops, heavy for long music natively
+  (see `docs/design-issues.md`).
+- **Players** (`SoundPlayer`) play one source with `play` / `pause` / `stop` / `restart` /
+  `seek`, and `volume`, `pan`, `rate` and `loops` that can change while playing (smoothed, so
+  sliders don't click). `state` and the settings are `@Observable`. `Audio.play` makes one
+  and keeps it alive until the sound ends; keep your own to control it.
+- **Groups** (`AudioGroup`) set volume by kind of sound: `master`, with `music`, `effects`,
+  `interface`, `speech` and `ambience` inside it, and more from `audio.makeGroup("steps", in:
+  .effects)`. A sound's level is its volume times every group's around it. Each group has
+  `volume`, `isMuted`, `isPaused` (holds its sounds where they are) and `stopAll()`.
+- **Tones and envelopes**: `Tone(.square, note: 3)` (or `frequency:`) is a continuous sine,
+  square, sawtooth or triangle wave. An `Envelope(attack:decay:sustain:release:)` shapes any
+  player's loudness: `play()` starts the attack, `stop()` the release, and `play(for:)` lets go
+  by itself after a time. A key-held synth note is `play()` on key down and `stop()` on key up.
+
+Natively, output opens on the first sound (SDL3 audio, 48 kHz stereo float, mixed in Swift on
+SDL's audio thread; `SDL_AUDIO_DRIVER=disk` writes it to a file instead, for tests). In the
+browser, sound starts once the person first clicks, taps or presses a key, as browsers require.
 
 ## Apps and frames
 

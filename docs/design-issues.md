@@ -71,6 +71,56 @@ negotiation to share that space.
 3. **Warn in debug builds** when a shape with no fixed size and no children gets a zero
    frame.
 
+### Sounds are decoded whole, with no streaming
+
+*Raised 2026-12-20, with JynxAudio.*
+
+`Assets.sound` decodes the whole file into memory before anything plays. Natively that's
+32-bit float PCM: a three-minute stereo song is about 60 MB, and decoding it holds up the
+main actor for a moment. In the browser, `decodeAudioData` does the same in its own memory.
+It's fine for effects and short loops, but heavy for music.
+
+**Options:**
+
+1. **Keep it,** and say "use short loops for music" (the current state).
+2. **Stream natively:** keep the Ogg Vorbis bytes and decode them a block at a time on the
+   audio thread (stb_vorbis supports that). In the browser, stream through an
+   `<audio>` element and `MediaElementAudioSourceNode`, which bring their own timing and
+   seeking behaviour.
+3. **Store 16-bit samples** natively: half the memory, with no change to the API.
+
+### One `Audio` for the whole process
+
+*Raised 2026-12-20, with JynxAudio.*
+
+`context.audio` is `Audio.shared`. An app embedded with `AppView` shares the host's groups,
+so turning the host's `effects` down turns the embedded app's down too. That's right for a
+settings screen. It's wrong if the host wants to mute or quieten one embedded app. Pausing
+isn't connected either: an `.onDemand` modal stops the app's `update`, but its sounds keep
+playing unless the app pauses a group itself.
+
+**Options:**
+
+1. **Keep it shared** (the current state), and leave pausing to the app (`AudioGroup.isPaused`
+   in the modal's show/dismiss code).
+2. **A group per `AppContext`:** each context gets its own group inside the parent's, and
+   `play` defaults into it. A host could then set an embedded app's volume, and pausing
+   modals could pause that group.
+
+### Volume is linear amplitude
+
+*Raised 2026-12-20, with JynxAudio.*
+
+`volume` (on players and groups) multiplies the samples, as Web Audio's gain does. Hearing
+is roughly logarithmic, so a slider bound to it does little over most of its travel and
+then drops away near 0. Games usually map sliders through a curve or decibels.
+
+**Options:**
+
+1. **Keep it linear** (the current state), and leave the curve to the app.
+2. **Add helpers:** a `decibels` property beside `volume`, or a `perceptualVolume` (a
+   squared or cubed curve) for settings sliders.
+
 ## Resolved
 
 _None yet._

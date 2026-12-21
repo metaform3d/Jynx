@@ -2,6 +2,7 @@
 @_exported import JynxGPU
 @_exported import Jynx2D
 @_exported import JynxUI
+@_exported import JynxAudio
 import Observation
 
 /// What an app gets from whatever runs it (the window, or an `AppView` in another app's UI):
@@ -60,6 +61,10 @@ public final class AppContext {
     public func geometry(of layer: any Layer) -> LayerGeometry? {
         router.geometry(of: layer)
     }
+
+    /// Sound output, shared by the whole process (the same `Audio` in an embedded app): play
+    /// sounds and tones, and set groups' volumes. See `Audio`.
+    public var audio: Audio { Audio.shared }
 
     /// Gives keyboard focus to `layer`, or to the app itself when nil.
     public func focus(_ layer: (any Layer)?) {

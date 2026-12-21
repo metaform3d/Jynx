@@ -6,7 +6,7 @@ import JavaScriptEventLoop
 import JavaScriptKit
 #endif
 
-/// Files an app loads while it runs: images as textures, or any file's bytes.
+/// Files an app loads while it runs: images as textures, sounds, or any file's bytes.
 ///
 /// Put them in an `Assets` folder next to the app's source file (and exclude it from the
 /// target in Package.swift: `exclude: ["Assets"]`), then load them by their path in it:
@@ -62,6 +62,17 @@ public struct Assets {
         let image: Image
         do { image = try Image.decode(bytes) } catch { throw AssetError.unreadable(name, "\(error)") }
         return (gpu.makeImage(image, label: name), AlphaMask(image))
+    }
+
+    /// A sound file, decoded, for `context.audio.play` or a `SoundPlayer`. WAV or Ogg Vorbis
+    /// plays everywhere; in the browser also MP3 and AAC (see `Sound`).
+    public func sound(_ name: String) async throws -> Sound {
+        let bytes = try await data(name)
+        do {
+            return try await Sound.decode(bytes, name: name)
+        } catch {
+            throw AssetError.unreadable(name, "\(error)")
+        }
     }
 
     /// A file's bytes.

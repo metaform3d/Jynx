@@ -18,6 +18,7 @@ let package = Package(
         .executable(name: "UIDemo", targets: ["UIDemo"]),
         .executable(name: "AppViewDemo", targets: ["AppViewDemo"]),
         .executable(name: "SpriteDemo", targets: ["SpriteDemo"]),
+        .executable(name: "AudioDemo", targets: ["AudioDemo"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftwasm/JavaScriptKit", exact: "0.65.0"),
@@ -54,6 +55,22 @@ let package = Package(
         // Immediate-mode 2D drawing: shapes, paths, images, sprites, text.
         .target(name: "Jynx2D", dependencies: ["JynxCore", "JynxGPU", "CJynxText", "CJynxImage"], plugins: ["JynxShaders"]),
 
+        // stb_vorbis: Ogg Vorbis decoding (native only: browsers decode audio themselves).
+        .target(name: "CJynxAudio", cSettings: [.unsafeFlags(["-w"]), .define("STB_VORBIS_NO_STDIO")]),
+
+        // Sound: decoded files and tones played through groups, with envelopes. SDL3 audio
+        // with a Swift mixer natively, Web Audio in the browser.
+        .target(
+            name: "JynxAudio",
+            dependencies: [
+                "JynxCore",
+                .target(name: "CSDL3", condition: linuxOnly),
+                .target(name: "CJynxAudio", condition: linuxOnly),
+                .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: wasiOnly),
+                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: wasiOnly),
+            ]
+        ),
+
         // Retained UI: a node tree with layout, controls, focus and @Observable-driven updates.
         .target(name: "JynxUI", dependencies: ["JynxCore", "JynxGPU", "Jynx2D"]),
 
@@ -65,6 +82,7 @@ let package = Package(
                 "JynxGPU",
                 "Jynx2D",
                 "JynxUI",
+                "JynxAudio",
                 .target(name: "CSDL3", condition: linuxOnly),
                 .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: wasiOnly),
                 .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: wasiOnly),
@@ -87,6 +105,8 @@ let package = Package(
         .executableTarget(name: "SpriteDemo", dependencies: ["Jynx"], path: "Examples/SpriteDemo", exclude: ["Assets"]),
         .testTarget(name: "Jynx2DTests", dependencies: ["Jynx2D"]),
         .testTarget(name: "JynxUITests", dependencies: ["JynxUI"]),
+        .executableTarget(name: "AudioDemo", dependencies: ["Jynx"], path: "Examples/AudioDemo", exclude: ["Assets"]),
+        .testTarget(name: "JynxAudioTests", dependencies: ["JynxAudio"], exclude: ["Fixtures"]),
         .testTarget(name: "JynxTests", dependencies: ["Jynx"]),
     ]
 )
