@@ -22,10 +22,12 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/swiftwasm/JavaScriptKit", exact: "0.65.0"),
+        .package(path: "../CommonCore"),
     ],
     targets: [
-        // Platform-free basics: colors, time, app configuration.
-        .target(name: "JynxCore"),
+        // Platform-free basics: time, input events, app configuration. Re-exports CommonCore
+        // (maths, vectors, Mat4, Color, JSON, Random, animation), a sister package shared with LCommon.
+        .target(name: "JynxCore", dependencies: [.product(name: "CommonCore", package: "CommonCore")]),
 
         // C APIs for the native backend.
         .systemLibrary(name: "CWGPU", path: "Sources/CWGPU"),

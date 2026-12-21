@@ -242,6 +242,3 @@ public struct Path: Sendable {
         return result
     }
 }
-
-@inline(__always) func length(_ v: Vec2) -> Float { (v * v).sum().squareRoot() }
-@inline(__always) func cross(_ a: Vec2, _ b: Vec2) -> Float { a.x * b.y - a.y * b.x }

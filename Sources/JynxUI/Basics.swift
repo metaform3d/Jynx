@@ -125,11 +125,3 @@ public struct Theme: Sendable, Equatable {
         return t
     }()
 }
-
-extension Color {
-    /// This colour moved `amount` (0...1) of the way towards `other`.
-    public func mixed(with other: Color, _ amount: Double) -> Color {
-        Color(r: r + (other.r - r) * amount, g: g + (other.g - g) * amount,
-              b: b + (other.b - b) * amount, a: a + (other.a - a) * amount)
-    }
-}

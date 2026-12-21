@@ -121,6 +121,64 @@ then drops away near 0. Games usually map sliders through a curve or decibels.
 2. **Add helpers:** a `decibels` property beside `volume`, or a `perceptualVolume` (a
    squared or cubed curve) for settings sliders.
 
+### Path fills ignore holes
+
+*Raised 2026-12-21, while evaluating LCommon.*
+
+`Canvas.fill` triangulates each subpath on its own (ear clipping in Tessellation.swift), so a
+path with an inner subpath (the hole in an "O", a ring) draws the inner subpath filled on top,
+not cut out. There is no fill rule.
+
+**Today:** Swift_Common has a triangulator that handles holes. It hasn't been ported to LCommon
+yet. LCommon's current `decomposeConvexSubloops` isn't a fit: it's internal, traps on input it
+can't decompose, and handles no holes.
+
+**Options:**
+
+1. **Port Swift_Common's triangulator** to LCommon or CommonCore, and use it from Jynx2D.
+   CommonCore keeps Jynx free of LCommon. It must never trap on arbitrary paths, and has to
+   be fast enough to run every frame.
+2. **Even-odd / non-zero fill in Jynx2D itself:** group subpaths into outer outlines and
+   holes, then bridge each hole into its outline before ear clipping.
+
+**To decide:** where the triangulator lives, and which fill rule `Canvas.fill` uses by
+default (the HTML canvas uses non-zero).
+
+### CommonCore is referenced by path
+
+*Raised 2026-12-21.*
+
+Jynx and LCommon depend on CommonCore by path (`../CommonCore`), so anyone cloning them has to
+check CommonCore out next to them. That's fine while the packages are only built locally, and it
+keeps edits to CommonCore live in the other packages.
+
+**When it starts being used by remote users:** switch Jynx and LCommon to the GitHub URL
+(`https://github.com/metaform3d/CommonCore.git`, https so it can be cloned without SSH keys),
+with a version tag (`from: "0.1.0"`, not `branch:`). Keep their version ranges compatible.
+For local work across packages after that, use `swift package edit CommonCore --path ../CommonCore`
+instead of path dependencies, because path and URL references to the same package conflict.
+
 ## Resolved
 
-_None yet._
+### Building on LCommon
+
+*Raised 2026-12-21. Resolved 2026-12-21: option 4.*
+
+LCommon and JynxCore both had a `Mat4` (an ambiguity error in apps importing both, such as
+Habit) and separate color types. The shared math moved down into a new sister package,
+**CommonCore**, which both depend on and re-export: maths, vector helpers and the `Vec`
+aliases, `Mat3`/`Mat4`/`Quat`, `Color` and `ColorF` (which convert into each other), and
+`JSON`. Jynx doesn't depend on LCommon, so LCommon's meshes and the rest stay out of Jynx's
+wasm (CommonCore added about 15 KB to SpinningCube).
+
+Decisions made along the way:
+
+- `Mat4` is LCommon's (the superset), made `BitwiseCopyable`. `lookAt` takes `up`
+  defaulting to +Y and never fails: when `up` is parallel to the view it picks a
+  perpendicular, and when `eye == target` it only translates.
+- Both vector styles stay: methods (`a.dot(b)`, `v.normalized()` returning an optional) and
+  Jynx's free functions (`dot(a, b)`, `normalize(v)`), now for `Vec2` too.
+- `Color` stays as Jynx had it (Double, Hashable, CSS-valued constants) and gains
+  `mixed(with:_:)` and `init(hue:saturation:value:)`. `ColorF` is unchanged.
+
+Polygon filling with holes is still open: see "Path fills ignore holes".
