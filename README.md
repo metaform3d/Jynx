@@ -440,7 +440,8 @@ HStack {
   }
   ```
 - Controls: `Label` (static or bound text, wrapping), `Button`, `Toggle` (checkbox or switch),
-  `Slider`, `TextField` (caret, arrows, Home/End, Backspace/Delete, Enter; no selection or
+  `Choice` (one of several options, segmented or radio; bound to an index, a value, or a
+  `CaseIterable` enum), `Slider`, `TextField` (caret, arrows, Home/End, Backspace/Delete, Enter; no selection or
   clipboard yet), `CanvasView` (custom `Canvas` drawing), `AppView` (another app).
 - Changing content: `ForEach` (keyed by id: rows keep their state), `Dynamic` (rebuilds when
   what it reads changes), `.hidden(when:)`, `.disabled(when:)`. The builder itself runs once,

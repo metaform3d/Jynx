@@ -10,6 +10,7 @@ final class Model {
     var name = ""
     var flag = false
     var level = 0.5
+    var choice = 1
     var items: [Int] = [1, 2, 3]
 }
 
@@ -193,6 +194,42 @@ func center(_ node: Node) -> (Double, Double) { (node.frame.x + node.frame.width
         root.handle(.keyUp(.shiftLeft), scale: 1)
         root.handle(.keyDown(.escape), scale: 1)
         #expect(root.focused == nil)
+    }
+
+    @Test func choicesWriteTheirBindings() {
+        let model = Model()
+        let choice = Choice(["A", "B", "C"], selection: Binding(model, \.choice)).frame(width: 300)
+        let root = UIRoot(content: VStack(alignment: .start, children: [choice]))
+        root.layout(width: 400, height: 100)
+        let y = center(choice).1
+        press(root, 250, y)  // third segment
+        #expect(model.choice == 2)
+        press(root, 50, y)
+        #expect(model.choice == 0)
+        // Arrows move the choice while focused, stopping at the ends.
+        root.handle(.keyDown(.arrowLeft), scale: 1)
+        #expect(model.choice == 0)
+        root.handle(.keyDown(.arrowRight), scale: 1)
+        root.handle(.keyDown(.arrowRight), scale: 1)
+        root.handle(.keyDown(.arrowRight), scale: 1)
+        #expect(model.choice == 2)
+        root.handle(.keyDown(.home), scale: 1)
+        #expect(model.choice == 0)
+    }
+
+    @Test func choiceBindsAnEnum() {
+        enum Shape: CaseIterable { case circle, square, star }
+        var shape = Shape.circle
+        let choice = Choice(selection: Binding(get: { shape }, set: { shape = $0 }), style: .radio)
+        #expect(choice.titles == ["circle", "square", "star"])
+        let root = UIRoot(content: VStack(alignment: .start, children: [choice]))
+        root.layout(width: 400, height: 200)
+        // Radio rows: 18 or a line high, 6 apart. Click the third row's circle.
+        let rowHeight = (choice.frame.height - 12) / 3
+        press(root, choice.frame.x + 9, choice.frame.y + 2 * (rowHeight + 6) + rowHeight / 2)
+        #expect(shape == .star)
+        root.handle(.keyDown(.arrowUp), scale: 1)
+        #expect(shape == .square)
     }
 
     @Test func togglesAndSlidersWriteTheirBindings() {

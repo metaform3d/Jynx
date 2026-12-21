@@ -345,6 +345,188 @@ open class Slider: Node {
     }
 }
 
+// MARK: - Choice
+
+public enum ChoiceStyle: Sendable {
+    /// A row of joined segments, the chosen one filled.
+    case segmented
+    /// A column of radio buttons with their titles.
+    case radio
+}
+
+/// Picks one of several options. Click an option, or use the arrow keys (and Home/End) while
+/// focused. Three ways to bind it:
+///
+///     Choice(["Low", "Medium", "High"], selection: Binding(model, \.quality))   // Int index
+///     Choice([("Fast", Speed.fast), ("Slow", .slow)], selection: Binding(model, \.speed))
+///     Choice(selection: Binding(model, \.shape))   // every case of a CaseIterable enum
+///
+/// A selection that matches no option shows nothing chosen.
+@MainActor
+open class Choice: Node {
+    public var titles: [String] { didSet { setNeedsLayout() } }
+    /// The chosen option's index (outside `titles.indices`: none).
+    public let selection: Binding<Int>
+    public var style: ChoiceStyle { didSet { setNeedsLayout() } }
+    /// Option under the pointer, and option the press started on.
+    private var hoverIndex: Int?
+    private var pressIndex: Int?
+
+    private let segmentPadding = EdgeInsets(horizontal: 12, vertical: 6)
+    private let radioSize = 18.0
+    private let radioGap = 8.0
+    private let rowSpacing = 6.0
+
+    public init(_ titles: [String], selection: Binding<Int>, style: ChoiceStyle = .segmented) {
+        self.titles = titles; self.selection = selection; self.style = style
+        super.init()
+        cornerRadius = 6
+    }
+
+    /// Options paired with the values they stand for.
+    public convenience init<T: Equatable>(_ options: [(String, T)], selection: Binding<T>,
+                                          style: ChoiceStyle = .segmented) {
+        let values = options.map(\.1)
+        self.init(options.map(\.0), selection: Binding(
+            get: { values.firstIndex(of: selection.get()) ?? -1 },
+            set: { if values.indices.contains($0) { selection.set(values[$0]) } }), style: style)
+    }
+
+    /// One option per case of an enum, titled by `title` (by default, the case's description).
+    public convenience init<T: CaseIterable & Equatable>(selection: Binding<T>, style: ChoiceStyle = .segmented,
+                                                         title: (T) -> String = { String(describing: $0) }) {
+        self.init(T.allCases.map { (title($0), $0) }, selection: selection, style: style)
+    }
+
+    override open var isInteractive: Bool { true }
+    override open var acceptsFocus: Bool { true }
+
+    private var lineHeight: Double { theme.font.metrics(size: theme.fontSize).lineHeight }
+    private var segmentHeight: Double { lineHeight + segmentPadding.vertical }
+    private var rowHeight: Double { max(radioSize, lineHeight) }
+
+    override open func measureContent(_ available: Size) -> Size {
+        let widths = titles.map { theme.font.width(of: $0, size: theme.fontSize) }
+        let widest = widths.max() ?? 0
+        switch style {
+        case .segmented:
+            // Equal segments, each as wide as the widest title needs.
+            return Size(width: (widest + segmentPadding.horizontal) * Double(titles.count), height: segmentHeight)
+        case .radio:
+            let n = Double(titles.count)
+            return Size(width: titles.isEmpty ? 0 : radioSize + radioGap + widest,
+                        height: n * rowHeight + max(0, n - 1) * rowSpacing)
+        }
+    }
+
+    /// Option `i`'s rect, in root coordinates.
+    private func optionRect(_ i: Int) -> Rect {
+        let b = frame.inset(by: padding)
+        switch style {
+        case .segmented:
+            let w = b.width / Double(max(1, titles.count))
+            return Rect(x: b.x + Double(i) * w, y: b.y, width: w, height: b.height)
+        case .radio:
+            return Rect(x: b.x, y: b.y + Double(i) * (rowHeight + rowSpacing), width: b.width, height: rowHeight)
+        }
+    }
+
+    /// The option at a point in the node's own coordinates.
+    private func option(atX x: Double, y: Double) -> Int? {
+        titles.indices.first { optionRect($0).contains(x: frame.x + x, y: frame.y + y) }
+    }
+
+    override open func draw(in canvas: Canvas) {
+        let t = theme
+        let chosen = selection.get()
+        let dim = isEffectivelyEnabled ? 1.0 : 0.45
+        switch style {
+        case .segmented:
+            canvas.fillRoundedRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height,
+                                   radius: cornerRadius, color: t.control.opacity(dim))
+            for i in titles.indices {
+                let r = optionRect(i)
+                let on = i == chosen
+                if on {
+                    canvas.fillRoundedRect(x: r.x + 2, y: r.y + 2, width: r.width - 4, height: r.height - 4,
+                                           radius: max(0, cornerRadius - 2),
+                                           color: t.accent.mixed(with: .black, pressIndex == i ? 0.15 : 0).opacity(dim))
+                } else if hoverIndex == i || pressIndex == i {
+                    canvas.fillRoundedRect(x: r.x + 2, y: r.y + 2, width: r.width - 4, height: r.height - 4,
+                                           radius: max(0, cornerRadius - 2),
+                                           color: t.control.mixed(with: t.text, pressIndex == i ? 0.14 : 0.07).opacity(dim))
+                } else if i > 0, i - 1 != chosen, i != chosen {
+                    canvas.fillRect(x: r.x - 0.5, y: r.y + 6, width: 1, height: r.height - 12, color: t.border.opacity(dim))
+                }
+                canvas.fillText(titles[i], x: r.x + r.width / 2, y: r.y + r.height / 2, size: t.fontSize,
+                                color: (on ? t.onAccent : t.text).opacity(dim),
+                                font: t.font, align: .center, baseline: .middle)
+            }
+        case .radio:
+            for i in titles.indices {
+                let r = optionRect(i)
+                let cx = r.x + radioSize / 2, cy = r.y + r.height / 2
+                let on = i == chosen
+                let hot = hoverIndex == i || pressIndex == i
+                canvas.fillCircle(x: cx, y: cy, radius: radioSize / 2, color: on ? t.accent.opacity(dim) : t.surface)
+                if on {
+                    canvas.fillCircle(x: cx, y: cy, radius: 4, color: t.onAccent.opacity(dim))
+                } else {
+                    canvas.strokeCircle(x: cx, y: cy, radius: radioSize / 2 - 0.75,
+                                        color: (hot ? t.accent : t.border).opacity(dim), lineWidth: 1.5)
+                }
+                canvas.fillText(titles[i], x: r.x + radioSize + radioGap, y: cy, size: t.fontSize,
+                                color: t.text.opacity(dim), font: t.font, baseline: .middle)
+            }
+        }
+    }
+
+    override open func handle(_ event: InputEvent) -> Bool {
+        switch event {
+        case .pointerEnter(let p), .pointerMove(let p):
+            let over = option(atX: p.x, y: p.y)
+            if over != hoverIndex { hoverIndex = over; setNeedsDisplay() }
+        case .pointerExit:
+            if hoverIndex != nil { hoverIndex = nil; setNeedsDisplay() }
+        default:
+            break
+        }
+        return super.handle(event)
+    }
+
+    override open func pointerDown(x: Double, y: Double) {
+        pressIndex = option(atX: x, y: y)
+        setNeedsDisplay()
+    }
+
+    override open func pointerUp(x: Double, y: Double, inside: Bool) {
+        // A click: released over the option it started on.
+        if inside, let i = pressIndex, option(atX: x, y: y) == i { choose(i) }
+        pressIndex = nil
+        setNeedsDisplay()
+    }
+
+    private func choose(_ i: Int) {
+        guard titles.indices.contains(i), i != selection.get() else { return }
+        selection.set(i)
+        setNeedsDisplay()
+    }
+
+    override open func keyDown(_ key: Key) -> Bool {
+        guard !titles.isEmpty else { return false }
+        let current = selection.get()
+        let has = titles.indices.contains(current)
+        switch key {
+        case .arrowLeft, .arrowUp: choose(has ? max(0, current - 1) : titles.count - 1)
+        case .arrowRight, .arrowDown: choose(has ? min(titles.count - 1, current + 1) : 0)
+        case .home: choose(0)
+        case .end: choose(titles.count - 1)
+        default: return false
+        }
+        return true
+    }
+}
+
 // MARK: - TextField
 
 /// One line of editable text bound to a String. Click to place the caret; arrows, Home,
