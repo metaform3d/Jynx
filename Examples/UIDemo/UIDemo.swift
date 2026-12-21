@@ -99,7 +99,7 @@ struct UIDemo: App {
                         }
                     }
                     Capsule {  // a shape sized by its child: a pill behind the count
-                        Label { model.remaining == 1 ? "1 left" : "\(model.remaining) left" }.foreground(\.mutedText)
+                        Label { "\(model.remaining) left" }.foreground(\.mutedText)
                     }
                     .fill(\.control).padding(horizontal: 10, vertical: 3)
                 }
@@ -150,7 +150,7 @@ struct UIDemo: App {
                 HStack(spacing: 12) {
                     Label("Zoom")
                     Slider(value: Binding(model.saved, \.zoom), in: 0.75...1.5, step: 0.05).flex()
-                    Label { "\(Int((model.saved.zoom * 100).rounded()))%" }.frame(width: 44).textAlign(.right)
+                    Label { model.saved.zoom.percent() }.frame(width: 44).textAlign(.right)
                 }
             }
             .padding(20)
@@ -168,7 +168,7 @@ struct UIDemo: App {
             VStack(alignment: .center, justify: .center) {
                 VStack(spacing: 14) {
                     Label("Clear finished tasks?").font(size: 18)
-                    Label { finished() == 1 ? "1 finished task will be deleted." : "\(finished()) finished tasks will be deleted." }
+                    Label { "\(finished().counted("finished task")) will be deleted." }
                         .wrap().foreground(\.mutedText)
                     HStack { Spacer(); DismissButtons() }  // X (or Escape) cancels; the check mark clears
                 }

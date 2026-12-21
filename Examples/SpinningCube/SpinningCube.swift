@@ -63,7 +63,7 @@ struct SpinningCube: App {
 
             // 2D on top, in the same pass (Canvas ignores the depth buffer).
             overlay.fillRoundedRect(x: 10, y: 10, width: 190, height: 30, radius: 8, color: Color.black.opacity(0.45))
-            overlay.fillText("\(Int(fps.rounded())) fps · \(gpu.backendName)", x: 20, y: 25, size: 15,
+            overlay.fillText("\(fps.formatted(decimals: 0)) fps · \(gpu.backendName)", x: 20, y: 25, size: 15,
                              color: .white, baseline: .middle)
             overlay.render(in: pass)
         }

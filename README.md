@@ -7,7 +7,7 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 
 | Path | What |
 |---|---|
-| `Sources/JynxCore` | Platform-free basics: `FrameScheduler`, input events, `Mat4`/vectors, `Color`, `AppConfig`, `JSON` (Codable). No Foundation; re-exports the C library for `sin`, `cos`... |
+| `Sources/JynxCore` | Platform-free basics: `FrameScheduler`, input events, `Mat4`/vectors, `Color`, `AppConfig`, `JSON` (Codable), number formatting (`formatted(decimals:)`, `percent()`, `counted(_:)`). No Foundation; re-exports the C library for `sin`, `cos`... |
 | `Sources/JynxGPU` | WebGPU-shaped GPU API, held to what WebGL2 can do. `Native/` = wgpu-native; `Web/` = WebGPU or WebGL2, picked at startup. |
 | `Sources/JynxUI` | Retained UI: `Node` tree, stacks, `Grid`, controls, `ForEach`, `ScrollView`, focus, `UIRoot`. Driven by `@Observable` models. |
 | `Sources/Jynx2D` | Immediate-mode 2D: `Canvas` (shapes, paths, images, sprites, text), `Sprite`, `Image` (PNG/JPEG decoding), `Font`, `Path`, `Transform2D`. |

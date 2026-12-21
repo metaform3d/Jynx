@@ -73,14 +73,14 @@ struct AudioDemo: App {
                                                    ("Effects", audio.effects), ("Synth", synth)] {
                                 Label(title)
                                 Slider(value: Binding(group, \.volume))
-                                Label { "\(Int((group.volume * 100).rounded()))%" }
+                                Label { group.volume.percent() }
                                 Toggle("Mute", isOn: Binding(group, \.isMuted))
                             }
                         }
                         Toggle("Pause effects and synth (the music goes on)", isOn: Binding(
                             get: { audio.effects.isPaused },
                             set: { audio.effects.isPaused = $0; synth.isPaused = $0 }), style: .switch)
-                        Label { "Sounds playing: \(model.playingCount)" }.foreground(\.mutedText)
+                        Label { "Playing: \(model.playingCount.counted("sound"))" }.foreground(\.mutedText)
                     }.flex()
                     VStack(spacing: 16) {
                         Self.card("Music (music.ogg, looping)") {
@@ -96,11 +96,11 @@ struct AudioDemo: App {
                                 Label("Speed")
                                 Slider(value: Binding(get: { model.music?.rate ?? 1 }, set: { model.music?.rate = $0 }),
                                        in: 0.5...2, step: 0.05)
-                                Label { "\(Self.format(model.music?.rate ?? 1))x" }
+                                Label { "\((model.music?.rate ?? 1).formatted(decimals: 2))x" }
                                 Label("Position")
                                 Slider(value: Binding(get: { model.musicPosition }, set: { model.music?.seek(to: $0) }),
                                        in: 0...4)
-                                Label { "\(Self.format(model.musicPosition)) s" }
+                                Label { "\(model.musicPosition.formatted(decimals: 2)) s" }
                             }
                         }
                         Self.card("Effects") {
@@ -117,7 +117,7 @@ struct AudioDemo: App {
                             Grid(columns: [.auto, .flex(), .fixed(48, alignment: .end)]) {
                                 Label("Pan")
                                 Slider(value: Binding(model, \.effectsPan), in: -1...1, step: 0.1)
-                                Label { Self.format(model.effectsPan) }
+                                Label { model.effectsPan.formatted(decimals: 2) }
                             }
                         }
                     }.flex()
@@ -126,10 +126,10 @@ struct AudioDemo: App {
                     Choice([("Sine", Waveform.sine), ("Triangle", .triangle), ("Square", .square), ("Sawtooth", .sawtooth)],
                            selection: Binding(model, \.waveform))
                     Grid(columns: [.auto, .flex(), .fixed(56, alignment: .end)]) {
-                        Label("Attack"); Slider(value: Binding(model, \.attack), in: 0...1, step: 0.01); Label { "\(Self.format(model.attack)) s" }
-                        Label("Decay"); Slider(value: Binding(model, \.decay), in: 0...1, step: 0.01); Label { "\(Self.format(model.decay)) s" }
-                        Label("Sustain"); Slider(value: Binding(model, \.sustain), in: 0...1, step: 0.05); Label { Self.format(model.sustain) }
-                        Label("Release"); Slider(value: Binding(model, \.release), in: 0...2, step: 0.05); Label { "\(Self.format(model.release)) s" }
+                        Label("Attack"); Slider(value: Binding(model, \.attack), in: 0...1, step: 0.01); Label { "\(model.attack.formatted(decimals: 2)) s" }
+                        Label("Decay"); Slider(value: Binding(model, \.decay), in: 0...1, step: 0.01); Label { "\(model.decay.formatted(decimals: 2)) s" }
+                        Label("Sustain"); Slider(value: Binding(model, \.sustain), in: 0...1, step: 0.05); Label { model.sustain.formatted(decimals: 2) }
+                        Label("Release"); Slider(value: Binding(model, \.release), in: 0...2, step: 0.05); Label { "\(model.release.formatted(decimals: 2)) s" }
                     }
                     HStack {
                         Button("Play a chord", style: .secondary) {
@@ -201,11 +201,4 @@ struct AudioDemo: App {
         }
     }
 
-    /// Up to two decimal places.
-    static func format(_ value: Double) -> String {
-        let hundredths = Int((value * 100).rounded())
-        let sign = hundredths < 0 ? "-" : ""
-        let whole = abs(hundredths) / 100, rest = abs(hundredths) % 100
-        return rest == 0 ? "\(sign)\(whole)" : "\(sign)\(whole).\(rest < 10 ? "0" : "")\(rest)"
-    }
 }

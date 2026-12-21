@@ -109,7 +109,7 @@ struct SpriteDemo: App {
                     Grid(columns: [.auto(alignment: .end), .flex(), .fixed(44, alignment: .end)]) {
                         Label("Speed")
                         Slider(value: Binding(settings, \.draftSpeed), in: 0.25...3, step: 0.25)
-                        Label { "\(settings.draftSpeed.formatted1)x" }
+                        Label { "\(settings.draftSpeed.formatted(decimals: 2))x" }
                     }
                     HStack {
                         Button("Scatter the balls…", style: .secondary) {
@@ -232,12 +232,3 @@ struct SpriteDemo: App {
     }
 }
 
-extension Double {
-    /// One decimal place, or two when needed ("1.5", "0.25").
-    var formatted1: String {
-        let hundredths = Int((self * 100).rounded())
-        let whole = hundredths / 100, rest = hundredths % 100
-        if rest == 0 { return "\(whole)" }
-        return rest % 10 == 0 ? "\(whole).\(rest / 10)" : "\(whole).\(rest < 10 ? "0" : "")\(rest)"
-    }
-}

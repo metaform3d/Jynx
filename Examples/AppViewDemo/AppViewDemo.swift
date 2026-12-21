@@ -46,7 +46,7 @@ struct AppViewDemo: App {
 
         // The controls, as a sidebar column or as two compact rows.
         func strokeCount() -> Node {
-            Label { sketch.strokes.isEmpty ? "No strokes" : "\(sketch.strokes.count) strokes" }.foreground(\.mutedText)
+            Label { sketch.strokes.isEmpty ? "No strokes" : sketch.strokes.count.counted("stroke") }.foreground(\.mutedText)
         }
         func clearButton() -> Node {
             Button("Clear sketch", style: .secondary) { sketch.strokes = [] }.disabled { sketch.strokes.isEmpty }
