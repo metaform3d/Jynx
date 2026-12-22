@@ -16,6 +16,9 @@ public enum InputEvent: Sendable {
     case keyUp(Key)
     /// Typed text (after keyboard layout and dead keys), separate from `keyDown`.
     case text(String)
+    /// Cut, copy or paste, from the platform's shortcut (Ctrl or Cmd with X, C or V). The
+    /// key's own `keyDown` comes first.
+    case edit(EditCommand)
     /// Mouse wheel or touchpad scrolling at a position.
     case scroll(ScrollEvent)
     /// The receiver now gets keyboard input.
@@ -49,6 +52,16 @@ public enum InputEvent: Sendable {
         default: return self
         }
     }
+}
+
+/// What to do with the clipboard and the receiver's selection.
+public enum EditCommand: Sendable, Equatable {
+    /// Put the selection on the clipboard (`Clipboard.write`) and delete it.
+    case cut
+    /// Put the selection on the clipboard (`Clipboard.write`).
+    case copy
+    /// Replace the selection with this text, from the clipboard. It may have line breaks.
+    case paste(String)
 }
 
 /// Scrolling. Positive `dy` means "move towards the end": scroll down.

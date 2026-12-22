@@ -238,6 +238,8 @@ open class Node {
             return keyDown(key)
         case .text(let text):
             return textInput(text)
+        case .edit(let command):
+            return edit(command)
         default:
             return false
         }
@@ -255,10 +257,15 @@ open class Node {
     open func keyDown(_ key: Key) -> Bool { false }
     /// Typed text while focused. Return true if handled.
     open func textInput(_ text: String) -> Bool { false }
+    /// Cut, copy or paste while focused. Return true if handled.
+    open func edit(_ command: EditCommand) -> Bool { false }
     /// Where text is typed into the node while it is focused, in points like `frame` (the
     /// whole frame, for a text field), or nil if it doesn't take text. While the focused node
     /// has one, a phone or tablet shows its on-screen keyboard (see `UIRoot.textInputFrame`).
     open var textInputFrame: Rect? { nil }
+    /// Focus is moving here from elsewhere in the UI (`root.focusVisible`: by keyboard). Unlike
+    /// `focusChanged`, not called when the window or layer regains focus with this node focused.
+    func willTakeFocus() {}
     /// `isFocused` changed.
     open func focusChanged() {}
 

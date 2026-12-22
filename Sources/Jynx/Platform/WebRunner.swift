@@ -113,6 +113,7 @@ final class WebLoop<A: App> {
         // zooming the page, and cancels the app's drag (a slider stops after the first move).
         canvas.style.object!.touchAction = .string("none")
         textInput = WebTextInput(canvas: canvas) { [unowned self] in send($0) }
+        Clipboard.writer = { [unowned self] in textInput?.copy($0) }
         // A press on the canvas would take the page's focus from the text input (closing the
         // on-screen keyboard), as the default action of the mouse event that follows it.
         listen(canvas, "mousedown", passive: false) { [self] e in
@@ -158,6 +159,11 @@ final class WebLoop<A: App> {
             let inTextInput = textInput.map { e.target.object == $0.element } ?? false
             if inTextInput && key == "Backspace" { return }
             send(.keyDown(Key(code: code)))
+            if let command = Self.cutOrCopy(e) {
+                // If the app has no use for it, the browser may.
+                if send(.edit(command)) { _ = e.preventDefault() }
+                return
+            }
             let navigation = ["Tab", "Backspace", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
                               "Home", "End", "PageUp", "PageDown", "Enter"].contains(key)
             if navigation {
@@ -173,6 +179,11 @@ final class WebLoop<A: App> {
         }
         listen(JSObject.global, "keyup") { [self] e in
             if let code = Self.keyCode(e) { send(.keyUp(Key(code: code))) }
+        }
+        // Pasting comes with its text here, from the keyboard or a menu, without asking permission.
+        listen(JSObject.global, "paste", passive: false) { [self] e in
+            guard let text = e.clipboardData.object?.getData?("text/plain").string, !text.isEmpty else { return }
+            if send(.edit(.paste(text))) { _ = e.preventDefault() }  // or it would go into the text input too
         }
         listen(JSObject.global, "blur") { [self] _ in send(.focusLost) }
         listen(JSObject.global, "focus") { [self] _ in send(.focusGained) }
@@ -194,9 +205,25 @@ final class WebLoop<A: App> {
         scheduleFrame()
     }
 
-    private func send(_ event: InputEvent) {
-        _ = root.handle(event)
+    @discardableResult
+    private func send(_ event: InputEvent) -> Bool {
+        let used = root.handle(event)
         syncTextInput()
+        return used
+    }
+
+    /// Ctrl or Cmd with X or C: the key that types the letter, or the one in its place on a
+    /// layout without Latin letters. (Paste has an event of its own.)
+    private static func cutOrCopy(_ e: JSValue) -> EditCommand? {
+        guard e.ctrlKey.boolean == true || e.metaKey.boolean == true,
+              e.shiftKey.boolean != true, e.altKey.boolean != true else { return nil }
+        let key = e.key.string ?? ""
+        let isLatin = key.unicodeScalars.allSatisfy { $0.isASCII }
+        switch isLatin ? key.lowercased() : e.code.string ?? "" {
+        case "x", "KeyX": return .cut
+        case "c", "KeyC": return .copy
+        default: return nil
+        }
     }
 
     /// The text input follows where the app takes text, if anywhere.

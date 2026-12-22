@@ -529,8 +529,14 @@ open class Choice: Node {
 
 // MARK: - TextField
 
-/// One line of editable text bound to a String. Click to place the caret; arrows, Home,
-/// End, Backspace and Delete edit; Enter calls `onSubmit`. (No selection or clipboard yet.)
+/// One line of editable text bound to a String.
+///
+/// The click (or Tab) that focuses the field selects all its text; after that a click places
+/// the caret and a double-click selects everything. Dragging selects a range, also as part of
+/// the first click. Arrows, Home and End move the caret; with Shift, they (and clicks) extend
+/// the selection. Typing, Backspace and Delete replace or remove the selection. Cut, copy and
+/// paste use the system clipboard; line breaks and tabs in pasted text become spaces. Enter
+/// calls `onSubmit`.
 @MainActor
 open class TextField: Node {
     public let text: Binding<String>
@@ -538,6 +544,13 @@ open class TextField: Node {
     public var onSubmit: (@MainActor () -> Void)?
     /// Caret position, in characters.
     public private(set) var caret = 0
+    /// The end of the selection that stays put while the caret moves; equal to `caret` when
+    /// nothing is selected.
+    private var anchor = 0
+    /// The selected characters (empty: just the caret).
+    public var selection: Range<Int> { min(anchor, caret)..<max(anchor, caret) }
+    /// The current press, while it may select by dragging.
+    private var press: (x: Double, isDragging: Bool, selectsAllOnRelease: Bool)?
     private var scrollX = 0.0
     private var caretVisible = true
     private var blink: Task<Void, Never>?
@@ -578,7 +591,7 @@ open class TextField: Node {
     override open func draw(in canvas: Canvas) {
         let t = theme
         let characters = Array(text.get())
-        caret = min(caret, characters.count)
+        clampSelection(to: characters.count)
         scrollToCaret(characters)
         let bounds = frame.inset(by: padding)
         canvas.fillRoundedRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height, radius: cornerRadius, color: t.surface)
@@ -590,13 +603,21 @@ open class TextField: Node {
         let midY = bounds.y + bounds.height / 2
         canvas.withState {
             canvas.clip(x: bounds.x - 1, y: frame.y, width: bounds.width + 2, height: frame.height)
+            let selection = selection
+            if isFocused && !selection.isEmpty {
+                let x0 = width(of: characters[..<selection.lowerBound])
+                let x1 = width(of: characters[..<selection.upperBound])
+                let h = t.font.metrics(size: t.fontSize).lineHeight
+                canvas.fillRect(x: bounds.x + x0 - scrollX, y: midY - h / 2, width: x1 - x0, height: h,
+                                color: t.accent.opacity(0.3))
+            }
             if characters.isEmpty {
                 canvas.fillText(placeholder, x: bounds.x, y: midY, size: t.fontSize, color: t.mutedText, font: t.font, baseline: .middle)
             } else {
                 canvas.fillText(String(characters), x: bounds.x - scrollX, y: midY, size: t.fontSize,
                                 color: isEffectivelyEnabled ? t.text : t.mutedText, font: t.font, baseline: .middle)
             }
-            if isFocused && caretVisible {
+            if isFocused && caretVisible && selection.isEmpty {
                 let x = bounds.x + width(of: characters[..<caret]) - scrollX
                 let h = t.font.metrics(size: t.fontSize).lineHeight * 0.8
                 canvas.fillRect(x: (x - 0.75).rounded(), y: midY - h / 2, width: 1.5, height: h, color: t.accent)
@@ -606,10 +627,34 @@ open class TextField: Node {
 
     // MARK: Editing
 
-    private func edit(_ change: (inout [Character]) -> Void) {
+    /// The text may have been changed (shortened) by the app.
+    private func clampSelection(to count: Int) {
+        caret = min(caret, count)
+        anchor = min(anchor, count)
+    }
+
+    /// Selects all the text, with the caret at its end.
+    public func selectAll() {
+        caret = text.get().count
+        anchor = 0
+        showCaret()
+    }
+
+    /// Moves the caret; `extending` keeps the other end of the selection where it is.
+    private func moveCaret(to index: Int, extending: Bool) {
+        caret = index
+        if !extending { anchor = index }
+        showCaret()
+    }
+
+    /// Replaces the characters in `range` (nil: the selection), leaving the caret after `new`.
+    private func replace(_ range: Range<Int>? = nil, with new: String = "") {
         var characters = Array(text.get())
-        caret = min(caret, characters.count)
-        change(&characters)
+        clampSelection(to: characters.count)
+        let range = (range ?? selection).clamped(to: 0..<characters.count)
+        characters.replaceSubrange(range, with: new)
+        caret = range.lowerBound + new.count
+        anchor = caret
         let newText = String(characters)
         if newText != text.get() { text.set(newText) }
         showCaret()
@@ -618,23 +663,39 @@ open class TextField: Node {
     override open func textInput(_ input: String) -> Bool {
         let typed = input.filter { !$0.isNewline && $0 != "\t" && !($0.asciiValue.map { $0 < 32 || $0 == 127 } ?? false) }
         guard !typed.isEmpty else { return true }
-        edit { chars in
-            chars.insert(contentsOf: typed, at: caret)
-            caret += typed.count
-        }
+        replace(with: typed)
         return true
     }
 
+    override open func edit(_ command: EditCommand) -> Bool {
+        switch command {
+        case .copy, .cut:
+            let characters = Array(text.get())
+            clampSelection(to: characters.count)
+            guard !selection.isEmpty else { return true }  // leave the clipboard as it is
+            Clipboard.write(String(characters[selection]))
+            if command == .cut { replace() }
+            return true
+        case .paste(let pasted):
+            // One line: join the parts with spaces, so words don't run together.
+            return textInput(pasted.split { $0.isNewline || $0 == "\t" }.joined(separator: " "))
+        }
+    }
+
     override open func keyDown(_ key: Key) -> Bool {
+        let count = text.get().count
+        clampSelection(to: count)
+        let selection = selection, shift = root?.isShiftDown == true
         switch key {
-        case .backspace:
-            edit { chars in if caret > 0 { chars.remove(at: caret - 1); caret -= 1 } }
-        case .delete:
-            edit { chars in if caret < chars.count { chars.remove(at: caret) } }
-        case .arrowLeft: caret = max(0, caret - 1); showCaret()
-        case .arrowRight: caret = min(text.get().count, caret + 1); showCaret()
-        case .home: caret = 0; showCaret()
-        case .end: caret = text.get().count; showCaret()
+        case .backspace: replace(selection.isEmpty ? max(0, caret - 1)..<caret : selection)
+        case .delete: replace(selection.isEmpty ? caret..<min(count, caret + 1) : selection)
+        // Without Shift, an arrow first collapses the selection to its end on that side.
+        case .arrowLeft:
+            moveCaret(to: shift || selection.isEmpty ? max(0, caret - 1) : selection.lowerBound, extending: shift)
+        case .arrowRight:
+            moveCaret(to: shift || selection.isEmpty ? min(count, caret + 1) : selection.upperBound, extending: shift)
+        case .home: moveCaret(to: 0, extending: shift)
+        case .end: moveCaret(to: count, extending: shift)
         case .enter: onSubmit?()
         default: return false
         }
@@ -642,27 +703,53 @@ open class TextField: Node {
     }
 
     override open func pointerDown(x: Double, y: Double) {
+        clampSelection(to: text.get().count)
+        let isFirst = root?.pressMovedFocus == true
+        let extending = !isFirst && root?.isShiftDown == true
+        if !extending, let root, root.clickCount > 1 {
+            press = nil  // moving during a double-click leaves everything selected
+            selectAll()
+            return
+        }
+        press = (x, isDragging: false, selectsAllOnRelease: isFirst)
+        moveCaret(to: characterIndex(at: x), extending: extending)
+    }
+
+    override open func pointerDragged(x: Double, y: Double) {
+        guard let start = press, start.isDragging || abs(x - start.x) >= 3 else { return }  // ignore a shaky click
+        press?.isDragging = true
+        moveCaret(to: characterIndex(at: x), extending: true)
+    }
+
+    override open func pointerUp(x: Double, y: Double, inside: Bool) {
+        if let press, press.selectsAllOnRelease, !press.isDragging { selectAll() }
+        press = nil
+    }
+
+    /// The character boundary nearest `x` (in the field's own coordinates).
+    private func characterIndex(at x: Double) -> Int {
         let characters = Array(text.get())
         let target = x - padding.left + scrollX
-        // The character boundary nearest the click.
         var best = 0, bestDistance = Double.infinity
         for i in 0...characters.count {
             let d = abs(width(of: characters[..<i]) - target)
             if d < bestDistance { best = i; bestDistance = d } else { break }
         }
-        caret = best
-        showCaret()
+        return best
     }
 
     // MARK: Caret blink
 
+    override func willTakeFocus() {
+        press = nil
+        caret = text.get().count
+        anchor = root?.focusVisible == true ? 0 : caret  // Tab selects everything
+    }
+
     override open func focusChanged() {
         blink?.cancel()
         blink = nil
-        if isFocused {
-            caret = text.get().count
-            showCaret()
-        }
+        if isFocused { showCaret() }
     }
 
     /// Shows the caret now and restarts the blink cycle (only while focused).

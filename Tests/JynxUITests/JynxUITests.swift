@@ -276,6 +276,144 @@ func center(_ node: Node) -> (Double, Double) { (node.frame.x + node.frame.width
 }
 
 @MainActor
+@Suite struct TextSelectionTests {
+    let model = Model()
+    let field: TextField
+    let button = Button("OK") {}
+    let root: UIRoot
+
+    init() {
+        model.name = "Hello"
+        field = TextField(text: Binding(model, \.name))
+        root = UIRoot(content: VStack(children: [field, button]))
+        root.layout(width: 300, height: 100)
+    }
+
+    var y: Double { center(field).1 }
+    /// The x of the boundary before character `i`.
+    func x(_ i: Int) -> Double {
+        field.frame.x + field.padding.left + field.theme.font.width(of: String(model.name.prefix(i)), size: field.theme.fontSize)
+    }
+    func pointer(_ x: Double) -> PointerEvent { PointerEvent(x: x, y: y, button: .primary) }
+    func key(_ key: Key, shift: Bool = false) {
+        if shift { root.handle(.keyDown(.shiftLeft), scale: 1) }
+        root.handle(.keyDown(key), scale: 1)
+        root.handle(.keyUp(key), scale: 1)
+        if shift { root.handle(.keyUp(.shiftLeft), scale: 1) }
+    }
+    func drag(_ from: Double, _ to: Double) {
+        root.handle(.pointerDown(pointer(from)), scale: 1)
+        root.handle(.pointerMove(pointer(to)), scale: 1)
+        root.handle(.pointerUp(pointer(to)), scale: 1)
+    }
+
+    @Test func firstClickSelectsAllThenClicksPlaceTheCaret() {
+        root.multiClickInterval = .seconds(-1)  // no double-clicks
+        press(root, x(2), y)
+        #expect(field.selection == 0..<5)
+        press(root, x(2), y)
+        #expect(field.selection == 2..<2)
+        press(root, center(button).0, center(button).1)
+        press(root, x(2), y)
+        #expect(field.selection == 0..<5)
+        root.handle(.text("Bye"), scale: 1)
+        #expect(model.name == "Bye" && field.selection == 3..<3)
+    }
+
+    @Test func doubleClickSelectsAll() {
+        root.focus(field)
+        press(root, x(2), y)
+        #expect(root.clickCount == 1 && field.selection == 2..<2)
+        press(root, x(2), y)
+        #expect(root.clickCount == 2 && field.selection == 0..<5)
+        press(root, x(5) + 40, y)  // too far away to count
+        #expect(root.clickCount == 1 && field.selection == 5..<5)
+    }
+
+    @Test func draggingSelectsARange() {
+        drag(x(1), x(4))  // even in the press that focuses the field
+        #expect(field.selection == 1..<4)
+        drag(x(3), field.frame.x - 50)  // backwards, past the edge
+        #expect(field.selection == 0..<3 && field.caret == 0)
+        key(.backspace)
+        #expect(model.name == "lo" && field.selection == 0..<0)
+    }
+
+    @Test func aShakyFirstClickStillSelectsAll() {
+        drag(x(2), x(2) + 2)
+        #expect(field.selection == 0..<5)
+    }
+
+    @Test func shiftExtendsTheSelection() {
+        root.focus(field)
+        key(.arrowLeft, shift: true)
+        key(.arrowLeft, shift: true)
+        #expect(field.selection == 3..<5 && field.caret == 3)
+        key(.arrowRight, shift: true)
+        #expect(field.selection == 4..<5)
+        key(.home, shift: true)
+        #expect(field.selection == 0..<5 && field.caret == 0)
+        key(.arrowRight)  // collapses to the right end
+        #expect(field.selection == 5..<5)
+        root.handle(.keyDown(.shiftLeft), scale: 1)
+        press(root, x(2), y)
+        root.handle(.keyUp(.shiftLeft), scale: 1)
+        #expect(field.selection == 2..<5)
+        key(.arrowLeft)
+        #expect(field.selection == 2..<2)
+        key(.end, shift: true)
+        key(.delete)
+        #expect(model.name == "He")
+    }
+
+    @Test func tabSelectsAllAndWindowFocusKeepsTheSelection() {
+        key(.tab)
+        #expect(field.selection == 0..<5)
+        key(.arrowLeft)
+        key(.arrowRight, shift: true)
+        root.handle(.focusLost, scale: 1)
+        root.handle(.focusGained, scale: 1)
+        #expect(field.selection == 0..<1)
+    }
+
+    @Test func cutCopyPaste() {
+        var clipboard = ""
+        let previous = Clipboard.writer
+        Clipboard.writer = { clipboard = $0 }
+        defer { Clipboard.writer = previous }
+
+        #expect(!root.handle(.edit(.copy), scale: 1))  // nothing focused: not used
+        drag(x(1), x(3))
+        #expect(root.handle(.edit(.copy), scale: 1))
+        #expect(clipboard == "el" && model.name == "Hello" && field.selection == 1..<3)
+        root.handle(.edit(.cut), scale: 1)
+        #expect(clipboard == "el" && model.name == "Hlo" && field.selection == 1..<1)
+        clipboard = "kept"
+        root.handle(.edit(.copy), scale: 1)  // no selection: the clipboard stays
+        root.handle(.edit(.cut), scale: 1)
+        #expect(clipboard == "kept" && model.name == "Hlo")
+        root.handle(.edit(.paste("one\r\ntwo\tthree\n")), scale: 1)
+        #expect(model.name == "Hone two threelo" && field.caret == 14)
+        field.selectAll()
+        root.handle(.edit(.paste("new")), scale: 1)
+        #expect(model.name == "new")
+        root.focus(button)
+        #expect(!root.handle(.edit(.paste("x")), scale: 1))
+    }
+
+    @Test func textShortenedByTheApp() {
+        press(root, x(2), y)
+        model.name = "Hi"
+        root.handle(.text("!"), scale: 1)
+        #expect(model.name == "!")
+        model.name = ""
+        key(.backspace)
+        key(.arrowLeft, shift: true)
+        #expect(field.selection == 0..<0)
+    }
+}
+
+@MainActor
 @Suite struct UpdateTests {
     @Test func forEachKeepsNodesForExistingItems() {
         let model = Model()

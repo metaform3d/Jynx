@@ -49,6 +49,7 @@ enum PlatformRunner {
         let context = AppContext(gpu: gpu, frames: frames, width: Int(pixelWidth), height: Int(pixelHeight))
         context.displayScale = Double(SDL_GetWindowDisplayScale(window))
         _ = SDL_StartTextInput(window)  // deliver typed text as SDL_EVENT_TEXT_INPUT
+        Clipboard.writer = { _ = SDL_SetClipboardText($0) }
         let root = try AppLayer(context: context) { try A(context: $0) }
         let executor = SDLMainExecutor.shared
         var clock = FrameClock()
@@ -135,12 +136,29 @@ enum PlatformRunner {
                 button: pressed ? .primary : .none)))
         case SDL_EVENT_KEY_DOWN:
             send(.keyDown(key(scancode: event.key.scancode.rawValue)))
+            if let command = editCommand(event.key) { send(.edit(command)) }
         case SDL_EVENT_KEY_UP:
             send(.keyUp(key(scancode: event.key.scancode.rawValue)))
         default:
             break  // includes the executor's wake event: its only job is to end the wait
         }
         return true
+    }
+
+    /// Ctrl with X, C or V: the key that types the letter, wherever the keyboard layout has it.
+    private static func editCommand(_ event: SDL_KeyboardEvent) -> EditCommand? {
+        let mod = UInt32(event.mod)
+        // Ctrl (0xC0) without Shift (0x3), Alt (0x300) or Super (0xC00).
+        guard mod & 0xC0 != 0, mod & 0xF03 == 0 else { return nil }
+        switch event.key {
+        case 0x78: return .cut   // SDLK_X
+        case 0x63: return .copy  // SDLK_C
+        case 0x76:               // SDLK_V
+            guard SDL_HasClipboardText(), let text = SDL_GetClipboardText() else { return nil }
+            defer { SDL_free(text) }
+            return .paste(String(cString: text))
+        default: return nil
+        }
     }
 
     private static func pointerButton(_ sdlButton: Int) -> PointerButton {

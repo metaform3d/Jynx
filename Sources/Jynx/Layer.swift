@@ -240,7 +240,7 @@ class LayerStack {
             if let taker = keyTargets.removeValue(forKey: key) { return send(event, to: taker) }
             return keyChain().contains { send(event, to: $0) }
 
-        case .text:
+        case .text, .edit:
             return keyChain().contains { send(event, to: $0) }
 
         case .focusGained:

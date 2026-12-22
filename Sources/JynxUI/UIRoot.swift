@@ -41,7 +41,18 @@ public final class UIRoot {
     public private(set) var isActive = true
     /// Pixels per point, from the last `handle` or `draw`, including `fitScale`.
     public private(set) var scale = 1.0
-    private var shiftDown = false
+    /// Whether a Shift key is held, for controls that extend a selection with it.
+    public private(set) var isShiftDown = false
+    /// How many primary presses in a row the latest one makes: 2 for a double-click. Presses
+    /// count together when they are on the same node, close together and within
+    /// `multiClickInterval`. Set before the node's `pointerDown`.
+    public private(set) var clickCount = 0
+    /// Whether the latest press gave the pressed node keyboard focus (it didn't have it before).
+    public private(set) var pressMovedFocus = false
+    /// The longest time between the presses of a double-click.
+    public var multiClickInterval = Duration.milliseconds(500)
+    private var lastClick: (time: ContinuousClock.Instant, x: Double, y: Double)?
+    private weak var lastClicked: Node?
     private var lastPointer: (x: Double, y: Double)?
     private var pressedButtons: Set<PointerButton> = []
     /// Who took each held key's keyDown, so its keyUp goes there too.
@@ -153,13 +164,18 @@ public final class UIRoot {
             } else {
                 updateHover(x: p.x, y: p.y)  // e.g. a touch, with no move before it
                 let hit = content.hitTest(x: p.x, y: p.y, interactiveOnly: true)
+                let oldFocus = focused
                 focus(hit?.acceptsFocus == true ? hit : nil)
+                pressMovedFocus = focused != nil && focused !== oldFocus
                 guard let hit else { return false }
                 target = hit
                 pressed = hit
             }
             pressedButtons.insert(p.button)
-            if p.button == .primary { target.isPressed = true }
+            if p.button == .primary {
+                countClick(on: target, x: p.x, y: p.y)
+                target.isPressed = true
+            }
             _ = deliver(event, to: target)
             return true
 
@@ -189,19 +205,19 @@ public final class UIRoot {
             return false
 
         case .keyDown(let key):
-            if key == .shiftLeft || key == .shiftRight { shiftDown = true }
+            if key == .shiftLeft || key == .shiftRight { isShiftDown = true }
             if let taker = deliverToFocus(event) { keyTargets[key] = taker; return true }
-            if key == .tab { return moveFocus(backward: shiftDown) }
+            if key == .tab { return moveFocus(backward: isShiftDown) }
             if key == .escape, dismissModal?(.cancel) == true { return true }
             if key == .escape, focused != nil { focus(nil); return true }
             return false
 
         case .keyUp(let key):
-            if key == .shiftLeft || key == .shiftRight { shiftDown = false }
+            if key == .shiftLeft || key == .shiftRight { isShiftDown = false }
             if let taker = keyTargets.removeValue(forKey: key) { return deliver(event, to: taker) }
             return deliverToFocus(event) != nil
 
-        case .text:
+        case .text, .edit:
             return deliverToFocus(event) != nil
 
         case .focusGained:
@@ -210,10 +226,22 @@ public final class UIRoot {
 
         case .focusLost:
             setActive(false)
-            shiftDown = false
+            isShiftDown = false
             keyTargets = [:]
             return true
         }
+    }
+
+    private func countClick(on node: Node, x: Double, y: Double) {
+        let now = ContinuousClock.now
+        if let last = lastClick, lastClicked === node, now - last.time <= multiClickInterval,
+           abs(x - last.x) <= 8, abs(y - last.y) <= 8 {  // a finger's second tap lands a little way off
+            clickCount += 1
+        } else {
+            clickCount = 1
+        }
+        lastClick = (now, x, y)
+        lastClicked = node
     }
 
     /// Whether the UI stops the pointer at a point (in pixels): something there is
@@ -269,6 +297,7 @@ public final class UIRoot {
         let old = focused
         focused = node
         old?.isFocused = false
+        node?.willTakeFocus()
         node?.isFocused = isActive
     }
 

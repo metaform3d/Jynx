@@ -295,6 +295,10 @@ Each app routes its input like this:
   release goes to whoever took its press. Clicking a layer focuses it; before any click, the top
   layer has focus. Layers hear `focusGained` / `focusLost`, also when the window loses focus.
   Forget held keys on `focusLost`.
+- **Cut, copy, paste**: Ctrl (or Cmd) with X, C or V arrives as `.edit(.cut)`, `.edit(.copy)` or
+  `.edit(.paste(text))`, routed like text, after the key's own `keyDown`. `TextField` handles
+  them. Anything else with a selection answers cut and copy with `Clipboard.write(text)`
+  (browsers allow that only while handling input).
 - **On-screen keyboard**: while the focused layer reports somewhere it takes text
   (`Layer.textInputArea(in:)`, as a `UILayer` does for a focused `TextField`), a phone or
   tablet browser shows its keyboard. An app that edits text itself sets
@@ -483,8 +487,9 @@ HStack {
   ```
 - Controls: `Label` (static or bound text, wrapping), `Button`, `Toggle` (checkbox or switch),
   `Choice` (one of several options, segmented or radio; bound to an index, a value, or a
-  `CaseIterable` enum), `Slider`, `TextField` (caret, arrows, Home/End, Backspace/Delete, Enter; no selection or
-  clipboard yet), `CanvasView` (custom `Canvas` drawing), `AppView` (another app).
+  `CaseIterable` enum), `Slider`, `TextField` (the first click or Tab selects everything,
+  as does a double-click; drag, Shift-click or Shift with arrows/Home/End to select a range;
+  cut, copy and paste; Enter submits), `CanvasView` (custom `Canvas` drawing), `AppView` (another app).
 - Changing content: `ForEach` (keyed by id: rows keep their state), `Dynamic` (rebuilds when
   what it reads changes), `.hidden(when:)`, `.disabled(when:)`. The builder itself runs once,
   so a plain `if` inside it is decided at creation.

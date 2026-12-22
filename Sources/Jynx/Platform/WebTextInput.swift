@@ -23,6 +23,8 @@ final class WebTextInput {
     /// The value, as last passed on.
     private var mirror = WebTextInput.resting
     private var shownArea: Rect?
+    /// What `copy` is putting on the clipboard, while it does.
+    private var copying: String?
     private static let resting = " "
 
     init(canvas: JSObject, send: @escaping @MainActor (InputEvent) -> Void) {
@@ -54,6 +56,27 @@ final class WebTextInput {
             passOnChanges()
             rest()
         }
+        listen("copy") { [unowned self] e in
+            guard let copying else { return }
+            _ = e.clipboardData.setData("text/plain", copying)
+            _ = e.preventDefault()
+        }
+    }
+
+    /// Puts `text` on the clipboard. Browsers allow it only while handling the user's input.
+    func copy(_ text: String) {
+        if let clipboard = JSObject.global.navigator.clipboard.object {
+            _ = clipboard.writeText!(text)
+            return
+        }
+        // Pages not served over https (or from localhost) have no `navigator.clipboard`: have
+        // the browser copy from this input, and swap in the text. It must have something selected.
+        copying = text
+        _ = element.focus!()
+        _ = element.select!()
+        _ = JSObject.global.document.execCommand("copy")
+        copying = nil
+        rest()
     }
 
     var isFocused: Bool { JSObject.global.document.activeElement.object == element }
