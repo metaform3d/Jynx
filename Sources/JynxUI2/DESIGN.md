@@ -73,29 +73,116 @@ helpers are borrowed from JynxUI.
 Known cost: each control records its own render pass, even when controls share a `Canvas`.
 With hundreds of controls (Habit has about 365) that needs measuring.
 
-## Step 3: the layout protocol (proposed)
+## Step 3: layout
 
-    protocol Layout {
-        func arrange(in space: Size) -> Arrangement   // a size, and [(layer, rect)]
-    }
+*2026-12-23*
 
-One method, not the usual measure-then-place pair:
+| Type | Its one job |
+|---|---|
+| `Extent`, `Stretch`, `Segment` | One dimension: what an element asks for, how it takes slack, where it went |
+| `[Extent]` helpers | The stacking logic, in one place: `stacked`/`divide` along an axis, `overlaid`/`align` across it |
+| `Arrangement` (protocol) | Where children go. `Stack`, `Border`, `Box` and `TextFlow` conform |
+| `PlaceableLayer` (protocol) | A layer that a layout can place |
+| `UIElement` (struct) | The description: an arrangement, children, and optionally a layer |
+| `Layout` | The live tree: does the recursion, makes the layers, moves them |
 
-- A layout's size and its contents' positions can't disagree, since they are one answer.
-- It is pure: nothing moves until someone applies the result. So trying an option and dropping
-  it is free, and "use the narrow version if the wide one doesn't fit" is an ordinary layout.
-- It tests without a GPU or a window.
+Decided:
 
-Limits: `space` is an upper bound, so a parent can't say "be exactly this wide". Stretching
-children to the widest sibling means asking twice, and nested, that multiplies. If it matters,
-the fix is a minimum size beside the maximum.
+- **Widths first, then heights.** All widths are settled before any height is asked for, so
+  wrapped text can say how tall it is. An `Arrangement`'s four methods are those steps, in order.
+- **An extent is a minimum, a preferred length and a stretch.** Below preferred, siblings all
+  shrink the same fraction of the way to their minimums. Above it, the highest stretch rank
+  takes the slack, by count.
+- **A control and its layout are related by the result.** A composite control's element uses a
+  ready-made arrangement for its parts, and its layer is told where they went
+  (`placed(size:children:)`), to draw to match. See Examples/UI2Demo/Choice.swift.
+- **Modifiers are elements.** `.padding(4)` puts a `Border` around the element.
+- **One element type, children as array arguments.** Leading-dot syntax gives completion. It
+  rules out a result builder: Swift joins a line starting with "." to the line before.
+- **Layers are made once** and kept by the tree. A layout only moves them, so they keep their state.
 
-The trial layouts (fixed size, column, first that fits) are in Tests/JynxUI2Tests/LayoutTests.swift.
+## Step 4: the UI is generic in a model
+
+*2026-12-23*
+
+    Layout(model, .vStack([ .text(\.status), .toggle(\.isOn), .choice([...], selection: \.size).enable(\.canChooseSize) ]))
+
+Decided:
+
+- **A plain value never changes; everything dynamic is a key path into the model.** The person
+  describing a UI writes no closures. Display logic is computed properties in an extension of
+  the model, where it can be tested without a UI.
+- **The key path is the relayout trigger.** One given to something that sizes an element
+  (`.text(\.title)`, `UIElement(sizedBy:)`) causes a layout when its value changes. One given
+  to a control (`.toggle(\.isOn)`, `.enable(\.canFinish)`) only redraws it.
+- **A layer gets a `LayerContext`:** the app, `value(path)` and `binding(path)` for the model, and
+  `isEnabled`, which a control reads to draw itself dimmed.
+
+## Step 5: actions, disabled and hidden elements
+
+*2026-12-23*
+
+- **Actions are the one place for a closure.** It gets the model: `.button("Reset") { $0.reset() }`.
+- **Disabled input is blocked by the layout, not by controls.** Each element's layer sits in the
+  app inside a `HostLayer`, which stops new presses, scrolling, keys and text. A press that began
+  while enabled can finish, so controls never see half of one.
+- **`.show(\.flag)` takes an element out of the layout:** no space, no gap, no input. Its layers
+  and their state are kept. What is inside a hidden element isn't read from the model, so its key
+  paths may point at things that don't exist then.
+- **Order matters, as each modifier is an element.** `.padding(8).show(\.x)` hides the padding
+  too; `.show(\.x).padding(8)` leaves it around nothing.
+
+## Step 6: layouts inside layouts
+
+*2026-12-23*
+
+    let counter = Layout(counterModel, .hStack([...]))
+    Layout(mainModel, .vStack([ .text(\.title), .layout(counter).enable(\.isOn) ]))
+
+- **Inside another layout, a layout is a description.** Each place it is used gets its own
+  elements and layers, so it can be in several at once. The copies share the model, and nothing
+  else: not a press in progress, or (later) focus and scroll position.
+- **Key paths start from the model of the layout they are written in.** Modifiers on
+  `.layout(counter)` use the outer model, and apply to everything in the inner layout.
+- **The live tree has no model type.** Each `Junction` is tied to its own model when it is made,
+  so one tree, one layout pass and one set of relayout triggers cover all the models.
+
+## Step 7: layouts for a type of model
+
+*2026-12-23*
+
+    let person: UIElement<Person> = .hStack([ .text(\.name), .toggle(\.isActive) ])
+    Layout(team, .vStack([ .layout(person, \.leader), .layout(person, \.deputy) ]))
+
+- **A layout for a type is a `UIElement<Person>`.** `Layout` always has a model, so showing one
+  without a model can't be written.
+- **When the key path's object changes, the controls stay and show the new one.** Elements look
+  their model up each time. Whatever state a control holds itself (later: scroll position) carries over.
+- **A press doesn't carry over.** If its model changes, or it is hidden, the press is cancelled,
+  so it can't act on an object it didn't start on. The layer sees `pointerExit` and no release.
+- **The model can be optional.** While it is nil the layout isn't there, as with `show`.
+
+## Step 8: lists
+
+*2026-12-23*
+
+    let row: UIElement<Todo> = .hStack([ .toggle(\.isDone), .text(\.title) ])
+    Layout(model, .vStack([ .list(row, \.tasks) ]))
+
+- **The list is a model object with a protocol,** `ListModel`: its `items`, which `behaviors` the UI
+  should offer (`.delete`, `.move`), and a method for each. The UI asks, and the list makes the
+  change, or doesn't.
+- **Items are model objects too.** They are recognised by identity, so there are no ids to supply.
+- **Rows follow their items.** Unlike `.layout(person, \.leader)`, where the controls stay when the
+  object changes, a row belongs to one item and moves with it.
+- **Rows don't know they are in a list.** The grips and delete marks belong to a layer behind the
+  rows, which is told where the rows landed. `ListLook` sets their style.
+- **Behaviors are read from the model like anything else,** so a computed property can lock a list.
 
 ## Open
 
-- **Who makes the layers?** Either they are made once and layouts refer to them, or each layout
-  run makes them. `Arrangement` works with both, but new layers on each run would lose their
-  press state, focus and scroll position unless matched to the old ones by an id.
-- How the creator lists the model values that trigger a relayout.
-- How an arrangement is applied: `Layer.placement` is read-only in the protocol.
+- Scrolling, for a list longer than its space.
+- Text fields, and keyboard focus: Tab order, and Space/Enter on buttons.
+- Behaviors that differ by item (one that can't be deleted), and selecting rows.
+- "The narrow version if the wide one doesn't fit": with widths settled first, it can choose by
+  width alone.

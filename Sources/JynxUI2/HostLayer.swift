@@ -1,0 +1,69 @@
+import Jynx
+import Observation
+
+/// Stands in the app's layers for an element's layer, and applies what the layout knows about
+/// the element, so that no control has to:
+/// - Hidden, it draws nothing and the pointer goes through it.
+/// - Disabled, nothing new can be started in it: presses, scrolling, keys and text don't reach
+///   the layer. A press that began while it was enabled can finish.
+/// - If it is hidden or its model becomes a different object during a press, the press is
+///   cancelled: the layer gets `pointerExit`, and no release.
+@Observable @MainActor
+final class HostLayer: Layer {
+    /// Set by each layout. False until the first, when the layer has no place yet.
+    private(set) var isShown = false
+    @ObservationIgnored let layer: any PlaceableLayer
+    @ObservationIgnored private let isEnabled: @MainActor () -> Bool
+    @ObservationIgnored private let modelID: @MainActor () -> ObjectIdentifier
+    /// Buttons whose press reached the layer, so their release has to as well.
+    @ObservationIgnored private var pressed: Set<PointerButton> = []
+    /// The model when the press began.
+    @ObservationIgnored private var pressedModel: ObjectIdentifier?
+
+    init(_ layer: any PlaceableLayer, modelID: @escaping @MainActor () -> ObjectIdentifier, isEnabled: @escaping @MainActor () -> Bool) {
+        self.layer = layer
+        self.modelID = modelID
+        self.isEnabled = isEnabled
+    }
+
+    func show(_ shown: Bool) {
+        if shown != isShown { isShown = shown }
+    }
+
+    func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool {
+        if !pressed.isEmpty, !isShown || modelID() != pressedModel {
+            pressed = []
+            _ = layer.handle(.pointerExit, in: geometry)
+        }
+        switch event {
+        case .pointerDown(let p):
+            guard isEnabled() else { return true }  // used up: it mustn't reach what's behind
+            if pressed.isEmpty { pressedModel = modelID() }
+            pressed.insert(p.button)
+        case .pointerUp(let p):
+            guard pressed.remove(p.button) != nil else { return true }
+        case .scroll, .keyDown, .text, .edit:
+            guard isEnabled() else { return false }
+        default:
+            break
+        }
+        return layer.handle(event, in: geometry)
+    }
+
+    func hitTest(x: Double, y: Double, in geometry: LayerGeometry) -> Bool {
+        isShown && layer.hitTest(x: x, y: y, in: geometry)
+    }
+
+    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
+        if isShown { layer.draw(frame, in: geometry) }
+    }
+
+    var acceptsFocus: Bool { isShown && isEnabled() && layer.acceptsFocus }
+
+    // The rest is the layer's own.
+    var placement: LayerPlacement { layer.placement }
+    var zIndex: Double { layer.zIndex }
+    var clipsToRect: Bool { layer.clipsToRect }
+    func update(_ time: FrameTime) { layer.update(time) }
+    func textInputArea(in geometry: LayerGeometry) -> Rect? { layer.textInputArea(in: geometry) }
+}

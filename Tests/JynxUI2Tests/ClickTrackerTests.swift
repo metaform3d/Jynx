@@ -38,6 +38,16 @@ import Testing
         #expect(clicked5)
     }
 
+    @Test func exitCancelsAPress() {
+        var click = ClickTracker()
+        _ = click.handle(.pointerDown(at(10)), in: bounds)
+        _ = click.handle(.pointerExit, in: bounds)
+        _ = click.handle(.pointerMove(at(10, .none)), in: bounds)
+        #expect(!click.isPressed)
+        let clicked = click.handle(.pointerUp(at(10)), in: bounds)
+        #expect(!clicked)
+    }
+
     @Test func otherButtonsDontClick() {
         var click = ClickTracker()
         _ = click.handle(.pointerDown(at(10, .secondary)), in: bounds)

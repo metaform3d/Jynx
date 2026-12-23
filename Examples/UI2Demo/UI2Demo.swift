@@ -5,11 +5,49 @@ import Observation
 @Observable @MainActor
 final class DemoModel {
     var isOn = false
+    var size = 1
+    var counter = Counter(name: "A")
+    var previousCounter: Counter?
+
+    func reset() {
+        isOn = false
+        size = 1
+    }
+
+    func nextCounter() {
+        previousCounter = counter
+        counter = Counter(name: counter.name == "A" ? "B" : "A")
+    }
+}
+
+/// What the UI shows, worked out from the state.
+extension DemoModel {
+    var canChooseSize: Bool { isOn }
+    var canReset: Bool { isOn || size != 1 }
+    var isLarge: Bool { isOn && size == 2 }
+    var status: String {
+        guard isOn else { return "The lamp is off. Switch it on to choose a size." }
+        return ["Small.", "Medium: this text comes from the model.",
+                "Large: this text comes from the model, and when it needs another line, whatever is under it moves down to make room."][size]
+    }
+}
+
+/// A model of its own, for a part of the UI.
+@Observable @MainActor
+final class Counter {
+    let name: String
+    var count = 0
+    init(name: String) { self.name = name }
+}
+
+extension Counter {
+    var label: String { "\(name): \(count)" }
+    var canDecrease: Bool { count > 0 }
 }
 
 /// Another style for the same control, defined by the app.
 struct LampLook: BooleanLook {
-    func draw(isOn: Bool, isPressed: Bool, in bounds: Rect, on canvas: Canvas) {
+    func draw(isOn: Bool, isPressed: Bool, isEnabled: Bool, in bounds: Rect, on canvas: Canvas) {
         let x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2
         let radius = min(bounds.width, bounds.height) / 2 - 6
         if isOn { canvas.fillCircle(x: x, y: y, radius: radius + 6, color: Color(hex: 0xFFC83D, alpha: 0.35)) }
@@ -18,24 +56,49 @@ struct LampLook: BooleanLook {
     }
 }
 
-/// Two boolean controls bound to the same value, in different styles: clicking either changes
-/// both. They are placed by hand, since there is no layout yet.
+/// A UI described in one expression: text from the model, a toggle in two styles bound to the
+/// same value, a custom control (`choice`), a button, and a note that is only there sometimes.
+/// The counter is a layout for its own type of model, used for two of them: the second is only
+/// there once there is a previous counter. Laid out again when the window's size, the text, or the note's presence changes.
 @main
 struct UI2Demo: App {
-    static let config = AppConfig(title: "JynxUI2", width: 320, height: 200, frames: .onDemand)
+    static let config = AppConfig(title: "JynxUI2", width: 420, height: 300, frames: .onDemand)
+
+    let context: AppContext
+    let layout: Layout<DemoModel>
 
     init(context: AppContext) {
-        let model = DemoModel()
-        let canvas = Canvas(gpu: context.gpu)
-        let s = context.displayScale
+        self.context = context
+        let counter: UIElement<Counter> = .hStack([
+            .button("-") { $0.count -= 1 }.enable(\.canDecrease),
+            .text(\.label),
+            .button("+") { $0.count += 1 },
+        ])
+        layout = Layout(DemoModel(), .vStack(gap: 16, [
+            .hStack([.text("Layouts in layouts", size: 20), .hSpacer(), .layout(counter, \.counter)]),
+            .text(\.status)
+                .padding(12)
+                .background(Color(hex: 0x374151), cornerRadius: 8),
+            .text("Extra large isn't available yet.", color: Color(hex: 0xFFC83D)).show(\.isLarge),
+            .hStack(gap: 12, [
+                .toggle(\.isOn),
+                .toggle(\.isOn, look: LampLook(), size: 40),
+                .hSpacer(),
+                .choice(["Small", "Medium", "Large"], selection: \.size).enable(\.canChooseSize),
+            ]),
+            .hStack([
+                .button("Reset") { $0.reset() }.enable(\.canReset),
+                .button("Next counter") { $0.nextCounter() },
+                .hSpacer(),
+                .layout(counter, \.previousCounter),
+            ]),
+        ]).padding(20))
+        layout.show(in: context)
+    }
 
-        func add(_ look: any BooleanLook, x: Double) {
-            context.addLayer(BooleanControl(Binding(model, \.isOn), look: look, canvas: canvas, placement: LayerPlacement(
-                size: .fixed(width: 64 * s, height: 64 * s), pin: .middleCenter,
-                offset: LayerOffset(x: x * s, y: 0), scale: 1 / s)))
-        }
-        add(CheckboxLook(), x: -60)
-        add(LampLook(), x: 60)
+    func update(_ time: FrameTime) {
+        let scale = context.displayScale
+        layout.arrange(in: Rect(x: 0, y: 0, width: Double(context.width) / scale, height: Double(context.height) / scale), scale: scale)
     }
 
     func draw(_ frame: GPUFrame) {

@@ -5,7 +5,7 @@ import Observation
 @MainActor
 public protocol BooleanLook {
     /// Draws the control filling `bounds`.
-    func draw(isOn: Bool, isPressed: Bool, in bounds: Rect, on canvas: Canvas)
+    func draw(isOn: Bool, isPressed: Bool, isEnabled: Bool, in bounds: Rect, on canvas: Canvas)
 }
 
 /// A layer that shows a Bool and flips it when clicked.
@@ -14,7 +14,7 @@ public protocol BooleanLook {
 /// something it read while drawing changes: the bound value (if that is in an `@Observable`
 /// model), its own press state, or its placement.
 @Observable @MainActor
-public final class BooleanControl: Layer {
+public final class BooleanControl: PlaceableLayer {
     /// Where the control is. Set by whoever lays it out.
     public var placement: LayerPlacement
     private var click = ClickTracker()
@@ -22,12 +22,15 @@ public final class BooleanControl: Layer {
     @ObservationIgnored private let value: Binding<Bool>
     @ObservationIgnored private let look: any BooleanLook
     @ObservationIgnored private let canvas: Canvas
+    @ObservationIgnored private let isEnabled: @MainActor () -> Bool
 
     /// `canvas` can be shared by any number of controls.
-    public init(_ value: Binding<Bool>, look: any BooleanLook, canvas: Canvas, placement: LayerPlacement = .fill) {
+    public init(_ value: Binding<Bool>, look: any BooleanLook, canvas: Canvas, isEnabled: @escaping @MainActor () -> Bool = { true },
+                placement: LayerPlacement = .fill) {
         self.value = value
         self.look = look
         self.canvas = canvas
+        self.isEnabled = isEnabled
         self.placement = placement
     }
 
@@ -40,10 +43,8 @@ public final class BooleanControl: Layer {
     }
 
     public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        canvas.withState {
-            canvas.transform = canvas.transform.concatenating(geometry.transform)
-            look.draw(isOn: value.get(), isPressed: click.isPressed, in: geometry.bounds, on: canvas)
+        canvas.draw(frame, in: geometry) { bounds in
+            look.draw(isOn: value.get(), isPressed: click.isPressed, isEnabled: isEnabled(), in: bounds, on: canvas)
         }
-        frame.renderPass(clear: nil) { canvas.render(in: $0) }
     }
 }

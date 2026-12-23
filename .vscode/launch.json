@@ -199,6 +199,26 @@
             "target": "UI2Demo",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release UI2Demo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug UI2ListDemo",
+            "target": "UI2ListDemo",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug UI2ListDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release UI2ListDemo",
+            "target": "UI2ListDemo",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release UI2ListDemo"
         }
     ]
 }

@@ -24,6 +24,9 @@ public struct ClickTracker: Equatable, Sendable {
             let clicked = isPressed
             isDown = false
             return clicked
+        case .pointerExit:  // while pressed, this means the press was cancelled
+            isDown = false
+            isOver = false
         default:
             break
         }
