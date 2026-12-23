@@ -49,16 +49,13 @@ public final class TextLayer: PlaceableLayer {
     /// The exact width it was laid out at: `placement` is rounded to whole pixels.
     private var width = 0.0
     @ObservationIgnored private let flow: @MainActor () -> TextFlow
-    @ObservationIgnored private let color: Color
-    @ObservationIgnored private let isEnabled: @MainActor () -> Bool
+    @ObservationIgnored private let color: @MainActor () -> Color
     @ObservationIgnored private let canvas: Canvas
 
-    public init(context: AppContext, color: Color, isEnabled: @escaping @MainActor () -> Bool = { true },
-                _ flow: @escaping @MainActor () -> TextFlow) {
-        canvas = Canvas(gpu: context.gpu)
+    public init(_ app: AppContext, _ flow: @escaping @MainActor () -> TextFlow, color: @escaping @MainActor () -> Color) {
+        canvas = Canvas(gpu: app.gpu)
         self.flow = flow
         self.color = color
-        self.isEnabled = isEnabled
     }
 
     public func placed(size: Size, children: [Rect]) { width = size.width }
@@ -67,7 +64,7 @@ public final class TextLayer: PlaceableLayer {
 
     public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
         let flow = flow()
-        let color = color.opacity(isEnabled() ? 1 : 0.4)
+        let color = color()
         let m = flow.font.metrics(size: flow.size)
         canvas.draw(frame, in: geometry) { _ in
             for (i, line) in flow.lines(at: width).enumerated() {
@@ -79,18 +76,32 @@ public final class TextLayer: PlaceableLayer {
 }
 
 extension UIElement {
-    public static func text(_ text: String, size: Double = 14, color: Color = .white) -> UIElement {
+    /// Text in a colour of the theme.
+    public static func text(_ text: String, size: Double = 14, color: KeyPath<Theme, Color> = \.text) -> UIElement {
         let flow = TextFlow(text, size: size)
         return UIElement(flow) { context in
-            TextLayer(context: context.app, color: color, isEnabled: context.isEnabled) { flow }
+            TextLayer(context.app, { flow }, color: { context.state().dimmed(context.theme()[keyPath: color]) })
         }
     }
 
     /// Text from the model. The UI is laid out again when it changes.
-    public static func text(_ path: KeyPath<Model, String>, size: Double = 14, color: Color = .white) -> UIElement {
+    public static func text(_ path: KeyPath<Model, String>, size: Double = 14, color: KeyPath<Theme, Color> = \.text) -> UIElement {
+        text(path, size) { _ in color }
+    }
+
+    /// Text whose colour depends on the model, which says which of the theme's to use:
+    ///
+    ///     extension Task { var titleColor: KeyPath<Theme, Color> { isDone ? \.mutedText : \.text } }
+    ///     ... .text(\.title, color: \.titleColor)
+    public static func text(_ path: KeyPath<Model, String>, size: Double = 14, color: KeyPath<Model, KeyPath<Theme, Color>>) -> UIElement {
+        text(path, size) { $0[keyPath: color] }
+    }
+
+    private static func text(_ path: KeyPath<Model, String>, _ size: Double, _ color: @escaping @MainActor (Model) -> KeyPath<Theme, Color>) -> UIElement {
         UIElement(sizedBy: path, { TextFlow($0, size: size) }) { context in
             let text = context.value(path)
-            return TextLayer(context: context.app, color: color, isEnabled: context.isEnabled) { TextFlow(text(), size: size) }
+            return TextLayer(context.app, { TextFlow(text(), size: size) },
+                             color: { context.state().dimmed(context.theme()[keyPath: color(context.model)]) })
         }
     }
 }

@@ -57,10 +57,10 @@ struct UI2ListDemo: App {
 
     init(context: AppContext) {
         self.context = context
-        let row: UIElement<Todo> = .hStack([.toggle(\.isDone, size: 20), .text(\.title), .hSpacer()])
+        let row: UIElement<Todo> = .hStack([.toggle(\.isDone), .text(\.title), .hSpacer()])
             .padding(horizontal: 10, vertical: 7)
-            .background(Color(hex: 0x374151), cornerRadius: 8)
-        layout = Layout(TodoModel(), .vStack(gap: 14, [
+            .background(\.surface, cornerRadius: 8)
+        layout = Layout(TodoModel(), theme: .dark, .vStack(gap: 14, [
             .hStack([.text("Tasks", size: 20), .hSpacer(), .text(\.status), .text("Edit"), .toggle(\.tasks.isEditing)]),
             .list(row, \.tasks),
             .text("Nothing to do!").show(\.isEmpty),
@@ -78,6 +78,6 @@ struct UI2ListDemo: App {
     }
 
     func draw(_ frame: GPUFrame) {
-        frame.renderPass(clear: Color(hex: 0x1F2937)) { _ in }
+        frame.renderPass(clear: Theme.dark.background) { _ in }
     }
 }

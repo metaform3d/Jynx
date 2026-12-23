@@ -8,34 +8,32 @@ public protocol ListLook {
     var gripWidth: Double { get }
     /// Width of the space for the delete marks, right of the rows.
     var deleteWidth: Double { get }
-    func drawGrip(isPressed: Bool, isEnabled: Bool, in bounds: Rect, on canvas: Canvas)
-    func drawDelete(isPressed: Bool, isEnabled: Bool, in bounds: Rect, on canvas: Canvas)
+    func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: Canvas)
+    func drawDelete(_ state: ControlState, in bounds: Rect, on canvas: Canvas)
 }
 
 /// Three short lines for a grip, and an X to delete.
 public struct PlainListLook: ListLook {
-    public var color = Color(hex: 0x9CA3AF)
-    public var pressedColor = Color.white
     public var gripWidth = 26.0
     public var deleteWidth = 26.0
 
     public init() {}
 
-    public func drawGrip(isPressed: Bool, isEnabled: Bool, in bounds: Rect, on canvas: Canvas) {
+    public func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: Canvas) {
         let y = bounds.y + bounds.height / 2
         for dy in [-4.0, 0, 4] {
-            canvas.drawLine(x0: bounds.x + 4, y0: y + dy, x1: bounds.x + 16, y1: y + dy, color: color(isPressed, isEnabled), lineWidth: 1.5)
+            canvas.drawLine(x0: bounds.x + 4, y0: y + dy, x1: bounds.x + 16, y1: y + dy, color: color(state), lineWidth: 1.5)
         }
     }
 
-    public func drawDelete(isPressed: Bool, isEnabled: Bool, in bounds: Rect, on canvas: Canvas) {
+    public func drawDelete(_ state: ControlState, in bounds: Rect, on canvas: Canvas) {
         let x = bounds.maxX - 10, y = bounds.y + bounds.height / 2, r = 4.5
-        canvas.drawLine(x0: x - r, y0: y - r, x1: x + r, y1: y + r, color: color(isPressed, isEnabled), lineWidth: 1.5)
-        canvas.drawLine(x0: x - r, y0: y + r, x1: x + r, y1: y - r, color: color(isPressed, isEnabled), lineWidth: 1.5)
+        canvas.drawLine(x0: x - r, y0: y - r, x1: x + r, y1: y + r, color: color(state), lineWidth: 1.5)
+        canvas.drawLine(x0: x - r, y0: y + r, x1: x + r, y1: y - r, color: color(state), lineWidth: 1.5)
     }
 
-    private func color(_ isPressed: Bool, _ isEnabled: Bool) -> Color {
-        (isPressed ? pressedColor : color).opacity(isEnabled ? 1 : 0.4)
+    private func color(_ state: ControlState) -> Color {
+        state.dimmed(state.isPressed ? state.theme.accent : state.theme.mutedText)
     }
 }
 
@@ -139,15 +137,15 @@ final class ListLayer<List: ListModel>: PlaceableLayer {
     }
 
     func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        let behaviors = list.behaviors, isEnabled = context.isEnabled()
+        let behaviors = list.behaviors
         guard !behaviors.isEmpty else { return }
         canvas.draw(frame, in: geometry) { _ in
             for (item, rect) in rows {
                 if behaviors.contains(.move) {
-                    look.drawGrip(isPressed: dragged === item, isEnabled: isEnabled, in: gripRect(rect), on: canvas)
+                    look.drawGrip(context.state(isPressed: dragged === item), in: gripRect(rect), on: canvas)
                 }
                 if behaviors.contains(.delete) {
-                    look.drawDelete(isPressed: click.isPressed && deleting === item, isEnabled: isEnabled, in: deleteRect(rect), on: canvas)
+                    look.drawDelete(context.state(isPressed: click.isPressed && deleting === item), in: deleteRect(rect), on: canvas)
                 }
             }
         }

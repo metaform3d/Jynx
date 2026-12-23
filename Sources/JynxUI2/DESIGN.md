@@ -179,10 +179,34 @@ Decided:
   rows, which is told where the rows landed. `ListLook` sets their style.
 - **Behaviors are read from the model like anything else,** so a computed property can lock a list.
 
+## Step 9: porting UIDemo
+
+*2026-12-23*
+
+The first real use: Examples/UIDemo is now a JynxUI2 app. What it needed:
+
+- **Text fields.** `LineEditor` is the editing logic, a struct with no layer; `TextFieldLayer` draws
+  it and feeds it events. Keyboard focus is the app's own, between layers: clicking a field gives
+  it the keyboard, and at the start the last field has it.
+- **Themes.** A colour is a key path into `Theme` (`.background(\.surface)`), as other values are
+  key paths into the model, and an app adds its own colours in an extension of `Theme`. A layout
+  is told where its theme is: `Layout(model, theme: \.theme, ...)`. Layouts inside it use the same one.
+  When the colour itself depends on the model, a model property says which key path to use.
+- **`ControlState`** gathers what every look needs (pressed, enabled, theme).
+- **Scrolling** is a modifier, `.scrolling()`. How far is kept by each live copy, not the model.
+- **Zoom** is only the `scale` given to `arrange`.
+
+Done differently from the old version: finished tasks are deleted after a question in the page
+(`.show(\.isAskingToClear)`), not a modal; the footer has rows that fit a narrow window, where the
+old one swapped layouts; and tasks are `@Observable` classes, as list items must be. Old saved
+lists still load.
+
 ## Open
 
-- Scrolling, for a list longer than its space.
-- Text fields, and keyboard focus: Tab order, and Space/Enter on buttons.
-- Behaviors that differ by item (one that can't be deleted), and selecting rows.
+- Moving the keyboard: Tab between fields, Space/Enter on buttons, a visible focus.
+- Modal layers made from a `Layout`.
+- Hover, which no control shows yet.
 - "The narrow version if the wide one doesn't fit": with widths settled first, it can choose by
   width alone.
+- Behaviors that differ by item (one that can't be deleted), and selecting rows.
+- `Theme`, `Binding`, `Size`, `EdgeInsets`, `Alignment` and `Axis` still come from JynxUI.

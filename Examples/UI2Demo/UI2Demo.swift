@@ -47,13 +47,18 @@ extension Counter {
 
 /// Another style for the same control, defined by the app.
 struct LampLook: BooleanLook {
-    func draw(isOn: Bool, isPressed: Bool, isEnabled: Bool, in bounds: Rect, on canvas: Canvas) {
-        let x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2
-        let radius = min(bounds.width, bounds.height) / 2 - 6
-        if isOn { canvas.fillCircle(x: x, y: y, radius: radius + 6, color: Color(hex: 0xFFC83D, alpha: 0.35)) }
-        let color = Color(hex: isOn ? 0xFFC83D : 0x4B5563)
-        canvas.fillCircle(x: x, y: y, radius: radius, color: color.mixed(with: .black, isPressed ? 0.2 : 0))
+    var size: Size { Size(width: 40, height: 40) }
+
+    func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: Canvas) {
+        let x = bounds.width / 2, y = bounds.height / 2
+        if isOn { canvas.fillCircle(x: x, y: y, radius: 20, color: state.theme.lamp.opacity(0.35)) }
+        canvas.fillCircle(x: x, y: y, radius: 14, color: state.shaded(isOn ? state.theme.lamp : state.theme.control))
     }
+}
+
+/// A colour of the app's own.
+extension Theme {
+    var lamp: Color { Color(hex: 0xFFC83D) }
 }
 
 /// A UI described in one expression: text from the model, a toggle in two styles bound to the
@@ -74,15 +79,15 @@ struct UI2Demo: App {
             .text(\.label),
             .button("+") { $0.count += 1 },
         ])
-        layout = Layout(DemoModel(), .vStack(gap: 16, [
+        layout = Layout(DemoModel(), theme: .dark, .vStack(gap: 16, [
             .hStack([.text("Layouts in layouts", size: 20), .hSpacer(), .layout(counter, \.counter)]),
             .text(\.status)
                 .padding(12)
-                .background(Color(hex: 0x374151), cornerRadius: 8),
-            .text("Extra large isn't available yet.", color: Color(hex: 0xFFC83D)).show(\.isLarge),
+                .background(\.surface, cornerRadius: 8),
+            .text("Extra large isn't available yet.", color: \.lamp).show(\.isLarge),
             .hStack(gap: 12, [
                 .toggle(\.isOn),
-                .toggle(\.isOn, look: LampLook(), size: 40),
+                .toggle(\.isOn, look: LampLook()),
                 .hSpacer(),
                 .choice(["Small", "Medium", "Large"], selection: \.size).enable(\.canChooseSize),
             ]),
@@ -102,6 +107,6 @@ struct UI2Demo: App {
     }
 
     func draw(_ frame: GPUFrame) {
-        frame.renderPass(clear: Color(hex: 0x1F2937)) { _ in }
+        frame.renderPass(clear: Theme.dark.background) { _ in }
     }
 }

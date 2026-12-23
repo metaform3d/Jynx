@@ -1,5 +1,14 @@
 import Jynx
 
+/// What applies to an element from outside it, whatever its model.
+@MainActor
+struct Surroundings {
+    let app: AppContext
+    /// Whether everything around the element is enabled.
+    var isEnabled: @MainActor () -> Bool = { true }
+    let theme: @MainActor () -> Theme
+}
+
 /// An element in the live tree, tied to where its model is found. The model's type isn't part of this one, so
 /// a tree can hold elements for different models.
 @MainActor
@@ -15,7 +24,9 @@ final class Junction {
     private let readShown: @MainActor () -> Bool
     private let modelID: @MainActor () -> ObjectIdentifier
     private let readEnabled: (@MainActor () -> Bool)?
-    private let makeLayer: (@MainActor (AppContext, _ isEnabled: @escaping @MainActor () -> Bool) -> any PlaceableLayer)?
+    private let makeLayer: (@MainActor (Surroundings) -> any PlaceableLayer)?
+
+    private let scroll: ScrollState?
 
     private var arrangement: any Arrangement = Border(.zero)  // until `readModel`
     private var host: HostLayer?
@@ -41,13 +52,16 @@ final class Junction {
         } else {
             readRows = nil
         }
+        scroll = element.isScrolling ? ScrollState() : nil
         if let path = element.enabledPath {
             readEnabled = { model()[keyPath: path] }
         } else {
             readEnabled = nil
         }
         if let make = element.makeLayer {
-            makeLayer = { app, isEnabled in make(LayerContext(app: app, findModel: model, isEnabled: isEnabled)) }
+            makeLayer = { around in make(LayerContext(app: around.app, findModel: model, isEnabled: around.isEnabled, theme: around.theme)) }
+        } else if let scroll {
+            makeLayer = { around in ScrollLayer(around.app, scroll, theme: around.theme) }
         } else {
             makeLayer = nil
         }
@@ -59,7 +73,7 @@ final class Junction {
     func readModel() {
         isShown = readShown()
         guard isShown else { return }  // what's inside may not make sense now
-        arrangement = readArrangement()
+        arrangement = scroll.map { ScrollArrangement(offset: $0.offset) } ?? readArrangement()
         if let readRows { updateRows(readRows(rows)) }
         for child in children { child.readModel() }
     }
@@ -108,21 +122,21 @@ final class Junction {
 
     // Layers. An element without one passes its children's layers up to its parent.
 
-    /// `isEnabled` tells whether everything around this element is enabled.
-    func makeLayers(_ app: AppContext, isEnabled outer: @escaping @MainActor () -> Bool = { true }) -> [any Layer] {
-        var isEnabled = outer
-        if let readEnabled { isEnabled = { outer() && readEnabled() } }
-        if let makeLayer { host = HostLayer(makeLayer(app, isEnabled), modelID: modelID, isEnabled: isEnabled) }
-        let inside = children.flatMap { $0.makeLayers(app, isEnabled: isEnabled) }
+    func makeLayers(in outer: Surroundings) -> [any Layer] {
+        var around = outer
+        if let readEnabled { around.isEnabled = { outer.isEnabled() && readEnabled() } }
+        if let makeLayer { host = HostLayer(makeLayer(around), modelID: modelID, isEnabled: around.isEnabled) }
+        let inside = children.flatMap { $0.makeLayers(in: around) }
         let made: [any Layer]
-        if let host, readRows != nil || !inside.isEmpty {
-            let group = GroupLayer(context: app, root: host, sublayers: inside)
+        if let host, readRows != nil || scroll != nil || !inside.isEmpty {
+            let group = GroupLayer(context: around.app, root: host, sublayers: inside)
+            group.clipsToRect = scroll != nil
             self.group = group
             made = [group]
         } else {
             made = host.map { [$0] } ?? inside
         }
-        if readRows != nil { makeRowLayers = { row in row.makeLayers(app, isEnabled: isEnabled) } }
+        if readRows != nil { makeRowLayers = { [around] row in row.makeLayers(in: around) } }
         layers = made
         return made
     }

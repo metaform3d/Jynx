@@ -18,7 +18,7 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 | `Plugins/JynxShaders`, `Sources/JynxShaderTool` | Build plugin: each `.wgsl` file becomes `ShaderSource.<name>`, with GLSL for WebGL2 made by naga. |
 | `Sources/Jynx` | `App` protocol, layers and input routing (`Layer`, `UILayer`, `AppView`), and the run loops: `Platform/SDLRunner.swift` (native), `Platform/WebRunner.swift` (browser), `Platform/SDLMainExecutor.swift` (main-actor tasks natively). |
 | `Sources/CWGPU`, `Sources/CSDL3` | C module maps for wgpu-native and SDL3. |
-| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI: a to-do list), `AppViewDemo` (apps embedded in an adaptive UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`), `AudioDemo` (music and effects from `Assets/`, groups, a keyboard synth with an ADSR envelope). |
+| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI2: a to-do list), `AppViewDemo` (apps embedded in an adaptive UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`), `AudioDemo` (music and effects from `Assets/`, groups, a keyboard synth with an ADSR envelope). |
 | `Tests/` | Unit tests (`swift test`). |
 | `Web/index.html` | Page template for browser builds. |
 | `Scripts/` | Build, run and serve scripts. |
@@ -255,8 +255,8 @@ settings.reset()                                             // back to the defa
   value starts from the default. Use `decodeIfPresent` in `init(from:)` for new properties.
 - A struct is simplest. An `@Observable` class also works if its `encode(to:)` reads the
   properties themselves. Synthesized Codable with `_name` keys reads the macro's storage,
-  which isn't observed, so changes go unsaved. `UIDemo` keeps its list and settings in a
-  struct and the draft text in its model.
+  which isn't observed, so changes go unsaved. `UIDemo` saves a
+  struct holding `@Observable` items that do this, and keeps the draft text in its model.
 - `SavedState.store` is a `StateStore`; replace it (with `MemoryStateStore()` in tests, say)
   before making any `Persistent`, or pass `store:` to one.
 

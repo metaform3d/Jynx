@@ -27,6 +27,8 @@ public struct UIElement<Model: AnyObject & Observable> {
     /// For a list, instead of `makeChildren`: the rows it should have now, by item, using the
     /// old ones where it can. The element needs a layer.
     var readRows: (@MainActor (Model, _ old: [ObjectIdentifier: Junction]) -> Junction.Rows)?
+    /// The junction gives it a `ScrollLayer`.
+    var isScrolling = false
     let makeLayer: MakeLayer?
     var enabledPath: KeyPath<Model, Bool>?
     var isShown: (@MainActor (Model) -> Bool)?
@@ -56,7 +58,7 @@ public struct UIElement<Model: AnyObject & Observable> {
     }
 }
 
-/// What an element's layer is made with: the app, and access to the model.
+/// What an element's layer is made with: the app, access to the model, and the theme.
 @MainActor
 public struct LayerContext<Model: AnyObject & Observable> {
     public let app: AppContext
@@ -68,6 +70,13 @@ public struct LayerContext<Model: AnyObject & Observable> {
     /// For drawing: read there, a change redraws the layer. Input needs no check, since a
     /// disabled layer doesn't get any.
     public let isEnabled: @MainActor () -> Bool
+    /// The colours to draw with now.
+    public let theme: @MainActor () -> Theme
+
+    /// The state for a look to draw.
+    public func state(isPressed: Bool = false) -> ControlState {
+        ControlState(isPressed: isPressed, isEnabled: isEnabled(), theme: theme())
+    }
 
     /// Reads a value from the model, each time it is called.
     public func value<Value>(_ path: KeyPath<Model, Value>) -> @MainActor () -> Value {
@@ -134,13 +143,6 @@ extension UIElement {
         result.isShown = { $0[keyPath: path] != nil }
         return result
     }
-
-    public static func toggle(_ value: ReferenceWritableKeyPath<Model, Bool>, look: any BooleanLook = CheckboxLook(),
-                              size: Double = 24) -> UIElement {
-        UIElement(Box(width: Extent(min: size), height: Extent(min: size))) { context in
-            BooleanControl(context.binding(value), look: look, canvas: Canvas(gpu: context.app.gpu), isEnabled: context.isEnabled)
-        }
-    }
 }
 
 // MARK: - Modifiers: each wraps the element in another one
@@ -150,13 +152,6 @@ extension UIElement {
     public func padding(_ all: Double) -> UIElement { padding(EdgeInsets(all: all)) }
     public func padding(horizontal: Double = 0, vertical: Double = 0) -> UIElement {
         padding(EdgeInsets(horizontal: horizontal, vertical: vertical))
-    }
-
-    /// Draws a filled rectangle behind the element.
-    public func background(_ color: Color, cornerRadius: Double = 0) -> UIElement {
-        UIElement(Border(.zero), [self]) { context in
-            RoundedRectLayer(context: context.app, radius: cornerRadius, color: color)
-        }
     }
 
     /// The element, and everything in it, is dimmed and takes no input while the value is false.

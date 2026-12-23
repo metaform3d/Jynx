@@ -39,8 +39,21 @@ public final class Layout<Model: AnyObject & Observable> {
     private(set) var layoutCount = 0
     private weak var context: AppContext?
 
-    public init(_ model: Model, _ element: UIElement<Model>) {
+    private let theme: @MainActor () -> Theme
+
+    /// Inside another layout, that one's theme is used instead of `theme`.
+    public convenience init(_ model: Model, theme: Theme = .light, _ element: UIElement<Model>) {
+        self.init(model: model, theme: { theme }, element)
+    }
+
+    /// A UI whose theme is in the model, so it can change.
+    public convenience init(_ model: Model, theme: KeyPath<Model, Theme>, _ element: UIElement<Model>) {
+        self.init(model: model, theme: { model[keyPath: theme] }, element)
+    }
+
+    private init(model: Model, theme: @escaping @MainActor () -> Theme, _ element: UIElement<Model>) {
         self.model = model
+        self.theme = theme
         self.element = element
         root = Junction(element, model: { model })
     }
@@ -48,7 +61,7 @@ public final class Layout<Model: AnyObject & Observable> {
     /// Adds the UI's layers to `context`, making them the first time.
     public func show(in context: AppContext) {
         self.context = context
-        let layers = self.layers ?? root.makeLayers(context)
+        let layers = self.layers ?? root.makeLayers(in: Surroundings(app: context, theme: theme))
         self.layers = layers
         layers.forEach(context.addLayer)
         last = nil  // new layers haven't been placed

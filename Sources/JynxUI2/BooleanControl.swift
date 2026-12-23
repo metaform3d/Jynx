@@ -4,34 +4,31 @@ import Observation
 /// How a boolean control looks. Conform to it for a different graphical style.
 @MainActor
 public protocol BooleanLook {
+    var size: Size { get }
     /// Draws the control filling `bounds`.
-    func draw(isOn: Bool, isPressed: Bool, isEnabled: Bool, in bounds: Rect, on canvas: Canvas)
+    func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: Canvas)
 }
 
 /// A layer that shows a Bool and flips it when clicked.
 ///
 /// It works alone: it has no parent to tell and never causes a layout. It redraws when
-/// something it read while drawing changes: the bound value (if that is in an `@Observable`
-/// model), its own press state, or its placement.
+/// something it read while drawing changes: the bound value, its press state, its placement,
+/// or the theme.
 @Observable @MainActor
-public final class BooleanControl: PlaceableLayer {
-    /// Where the control is. Set by whoever lays it out.
-    public var placement: LayerPlacement
+public final class BooleanControl<Model: AnyObject & Observable>: PlaceableLayer {
+    public var placement = LayerPlacement.fill
     private var click = ClickTracker()
 
+    @ObservationIgnored private let context: LayerContext<Model>
     @ObservationIgnored private let value: Binding<Bool>
     @ObservationIgnored private let look: any BooleanLook
     @ObservationIgnored private let canvas: Canvas
-    @ObservationIgnored private let isEnabled: @MainActor () -> Bool
 
-    /// `canvas` can be shared by any number of controls.
-    public init(_ value: Binding<Bool>, look: any BooleanLook, canvas: Canvas, isEnabled: @escaping @MainActor () -> Bool = { true },
-                placement: LayerPlacement = .fill) {
+    public init(_ context: LayerContext<Model>, _ value: Binding<Bool>, look: any BooleanLook) {
+        self.context = context
         self.value = value
         self.look = look
-        self.canvas = canvas
-        self.isEnabled = isEnabled
-        self.placement = placement
+        canvas = Canvas(gpu: context.app.gpu)
     }
 
     public func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool {
@@ -44,7 +41,16 @@ public final class BooleanControl: PlaceableLayer {
 
     public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
         canvas.draw(frame, in: geometry) { bounds in
-            look.draw(isOn: value.get(), isPressed: click.isPressed, isEnabled: isEnabled(), in: bounds, on: canvas)
+            look.draw(isOn: value.get(), context.state(isPressed: click.isPressed), in: bounds, on: canvas)
+        }
+    }
+}
+
+extension UIElement {
+    /// A checkbox, or another `look`, for a Bool.
+    public static func toggle(_ value: ReferenceWritableKeyPath<Model, Bool>, look: any BooleanLook = CheckboxLook()) -> UIElement {
+        UIElement(Box(width: Extent(min: look.size.width), height: Extent(min: look.size.height))) { context in
+            BooleanControl(context, context.binding(value), look: look)
         }
     }
 }
