@@ -179,6 +179,26 @@
             "target": "AudioDemo",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release AudioDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug UI2Demo",
+            "target": "UI2Demo",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug UI2Demo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release UI2Demo",
+            "target": "UI2Demo",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release UI2Demo"
         }
     ]
 }

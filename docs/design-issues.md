@@ -46,6 +46,9 @@ rebuild a tree. It patches modals; it doesn't fix the model.
 4. **Keep both:** retained nodes stay as the base layer, and (1) or (3) sits on top for
    code that wants the SwiftUI model.
 
+**In progress (2026-12-21):** a replacement node system is being explored on the
+`ui-node-redesign` branch; see Sources/JynxUI2/DESIGN.md.
+
 **To decide:** which model the library aims for. Once that's settled, decide whether
 `addModalLayer(_:make:)` stays or is replaced.
 

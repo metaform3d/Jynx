@@ -82,6 +82,13 @@ extension Layer {
     public func textInputArea(in geometry: LayerGeometry) -> Rect? { nil }
 }
 
+@MainActor
+public final class EmptyLayer: Layer {
+    public init() { }
+    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
+    }
+}
+
 /// A layer holding layers of its own (`GroupLayer`), so `AppContext.geometry(of:)` can find them.
 @MainActor
 protocol LayerContainer: Layer {
