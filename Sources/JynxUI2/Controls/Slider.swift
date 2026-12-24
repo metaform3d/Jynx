@@ -13,7 +13,6 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, C
     @ObservationIgnored private let value: Binding<Double>
     @ObservationIgnored private let range: ClosedRange<Double>
     @ObservationIgnored private let step: Double?
-    @ObservationIgnored private let radius = 8.0
 
     public init(_ context: LayerContext<Model>, _ value: Binding<Double>, in range: ClosedRange<Double>, step: Double?) {
         self.context = context
@@ -23,6 +22,8 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, C
     }
 
     public var acceptsFocus: Bool { true }
+    public var states: [StyleTag] { isPressed ? [.pressed] : isHovered ? [.hovered] : [] }
+    private var radius: Double { context.layoutStyle()[SliderStyle.self].knobDiameter / 2 }
 
     public func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool {
         switch event {
@@ -52,7 +53,7 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, C
     private var keyStep: Double { step ?? (range.upperBound - range.lowerBound) / 20 }
 
     private func set(x: Double, in bounds: Rect) {
-        let length = bounds.width - 2 * radius
+        let radius = radius, length = bounds.width - 2 * radius
         guard length > 0 else { return }
         set(range.lowerBound + (x - radius) / length * (range.upperBound - range.lowerBound))
     }
@@ -66,16 +67,17 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, C
     }
 
     public func draw(_ target: SharedDrawContext) {
-        let state = context.state(isPressed: isPressed, isHovered: isHovered), theme = state.theme
+        let style = context.style(states), values = style[SliderStyle.self], radius = radius
         let span = range.upperBound - range.lowerBound
         let fraction = span > 0 ? min(max((value.get() - range.lowerBound) / span, 0), 1) : 0
         let canvas = target.canvas, bounds = target.bounds
         let length = bounds.width - 2 * radius, y = bounds.height / 2
-        let x = radius + length * fraction
-        canvas.fillRoundedRect(x: radius, y: y - 2, width: length, height: 4, radius: 2, color: theme.control.mixed(with: theme.text, 0.08))
-        canvas.fillRoundedRect(x: radius, y: y - 2, width: x - radius, height: 4, radius: 2, color: state.dimmed(theme.accent))
-        canvas.fillCircle(x: x, y: y, radius: radius, color: theme.surface)
-        canvas.strokeCircle(x: x, y: y, radius: radius - 0.75, color: state.shaded(theme.accent), lineWidth: 1.5)
+        let x = radius + length * fraction, height = values.trackHeight, line = values.knobOutline.width
+        canvas.drawBox(style, in: bounds)
+        canvas.fillRoundedRect(x: radius, y: y - height / 2, width: length, height: height, radius: height / 2, color: style.dimmed(values.track))
+        canvas.fillRoundedRect(x: radius, y: y - height / 2, width: x - radius, height: height, radius: height / 2, color: style.dimmed(values.bar))
+        canvas.fillCircle(x: x, y: y, radius: radius, color: values.knob)  // never see-through: the track is behind it
+        canvas.strokeCircle(x: x, y: y, radius: radius - line / 2, color: style.shaded(values.knobOutline.color), lineWidth: line)
     }
 }
 
@@ -84,7 +86,7 @@ extension UIElement {
     /// start of the range, if it is given.
     public static func slider(_ value: ReferenceWritableKeyPath<Model, Double>, in range: ClosedRange<Double> = 0...1,
                               step: Double? = nil) -> UIElement {
-        UIElement(Box(width: Extent(min: 60, preferred: 160, stretch: Stretch()), height: Extent(min: 20))) { context in
+        UIElement(.slider, Box(width: Extent(min: 60, preferred: 160, stretch: Stretch()), height: Extent(min: 0))) { context in
             SliderLayer(context, context.binding(value), in: range, step: step)
         }
     }

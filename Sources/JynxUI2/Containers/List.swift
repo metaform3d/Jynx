@@ -3,9 +3,6 @@ import Observation
 
 /// Three short lines for a grip, and an X to delete.
 public struct PlainListLook: ListLook {
-    public var gripWidth = 26.0
-    public var deleteWidth = 26.0
-
     public init() {}
 
     public func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
@@ -22,7 +19,7 @@ public struct PlainListLook: ListLook {
     }
 
     private func color(_ state: ControlState) -> Color {
-        state.dimmed(state.isPressed ? state.theme.accent : state.theme.mutedText)
+        state.dimmed(state.isPressed ? state.style[ListStyle.self].pressedMark : state.style[ListStyle.self].mark)
     }
 }
 
@@ -66,11 +63,13 @@ final class ListLayer<List: ListModel>: PlaceableLayer, CachedDrawing {
     }
 
     private func gripRect(_ row: Rect) -> Rect {
-        Rect(x: 0, y: row.y, width: look.gripWidth, height: row.height)
+        let style = context.layoutStyle()
+        return Rect(x: style.padding.left, y: row.y, width: style[ListStyle.self].gripWidth, height: row.height)
     }
 
     private func deleteRect(_ row: Rect) -> Rect {
-        Rect(x: width - look.deleteWidth, y: row.y, width: look.deleteWidth, height: row.height)
+        let style = context.layoutStyle(), own = style[ListStyle.self].deleteWidth
+        return Rect(x: width - style.padding.right - own, y: row.y, width: own, height: row.height)
     }
 
     func hitTest(x: Double, y: Double) -> Bool {
@@ -125,15 +124,15 @@ final class ListLayer<List: ListModel>: PlaceableLayer, CachedDrawing {
     }
 
     func draw(_ target: SharedDrawContext) {
-        let behaviors = list.behaviors
+        let behaviors = list.behaviors, canvas = target.canvas
+        canvas.drawBox(context.style(), in: target.bounds)
         guard !behaviors.isEmpty else { return }
-        let canvas = target.canvas
         for (item, rect) in rows {
             if behaviors.contains(.move) {
-                look.drawGrip(context.state(isPressed: dragged === item), in: gripRect(rect), on: canvas)
+                look.drawGrip(context.state(dragged === item ? [.pressed] : []), in: gripRect(rect), on: canvas)
             }
             if behaviors.contains(.delete) {
-                look.drawDelete(context.state(isPressed: click.isPressed && deleting === item), in: deleteRect(rect), on: canvas)
+                look.drawDelete(context.state(click.isPressed && deleting === item ? [.pressed] : []), in: deleteRect(rect), on: canvas)
             }
         }
     }
@@ -145,17 +144,20 @@ extension UIElement {
     ///     let row: UIElement<Task> = .hStack([.toggle(\.isDone), .text(\.title)])
     ///     ... .list(row, \.tasks)
     ///
-    /// The list says how it can be edited: see `ListModel`.
-    public static func list<List: ListModel>(_ row: UIElement<List.Item>, _ path: KeyPath<Model, List>, gap: Double? = nil,
+    /// The list says how it can be edited: see `ListModel`. Its tags can set the gap between rows,
+    /// which `.tag` after it can't: that goes on a box around it.
+    public static func list<List: ListModel>(_ row: UIElement<List.Item>, _ path: KeyPath<Model, List>, _ tags: StyleTag..., gap: Double? = nil,
                                              look: any ListLook = PlainListLook()) -> UIElement {
         var rows = UIElement<List>(reading: { list, style in
-            let behaviors = list.behaviors
+            let behaviors = list.behaviors, space = style[ListStyle.self]
             return Inset(Stack(.vertical, gap: gap ?? style.gap.height, alignment: .stretch),
-                  EdgeInsets(left: behaviors.contains(.move) ? look.gripWidth : 0,
-                             right: behaviors.contains(.delete) ? look.deleteWidth : 0))
+                  EdgeInsets(left: behaviors.contains(.move) ? space.gripWidth : 0,
+                             right: behaviors.contains(.delete) ? space.deleteWidth : 0))
         }) { context in
             ListLayer(context, look: look)
         }
+        rows.takesTags = true
+        rows = rows.tagged(([.list] + tags).map { ($0, nil) })
         // The border keeps a row in place even if `row` hides itself, so rows match items.
         let row = UIElement<List.Item>(Border(.zero), [row])
         rows.readRows = { list, old in

@@ -5,8 +5,13 @@ import Testing
 extension StyleTag {
     fileprivate static let buttonRow = StyleTag("buttonRow")
     fileprivate static let large = StyleTag("large")
-    fileprivate static let selected = StyleTag("selected")
+    fileprivate static let marked = StyleTag("marked")
     fileprivate static let unknown = StyleTag("unknown")
+}
+
+private struct GoalColors: StyleValues {
+    var done: Color, missed: Color
+    init(_ theme: Theme) { done = theme.accent; missed = theme.border }
 }
 
 extension StyleSheet {
@@ -51,14 +56,33 @@ extension StyleSheet {
     }
 
     @Test func aStateAdjustsWhateverIsThere() {
-        #expect(sheet.style(sheet.style([.button]), in: [.hovered]).fill == theme.accent.mixed(with: .black, 0.08))
-        #expect(sheet.style(sheet.style([.button, .secondary]), in: [.hovered]).fill == theme.control.mixed(with: .black, 0.08))
-        #expect(sheet.style(sheet.style([]), in: [.hovered]).fill == nil)
+        func shown(_ tags: [StyleTag], _ states: [StyleTag]) -> Color? {
+            let style = sheet.style(sheet.style(tags), in: states)
+            return style.fill.map(style.shaded)
+        }
+        #expect(shown([.button], []) == theme.accent)
+        #expect(shown([.button], [.hovered]) == theme.accent.mixed(with: .black, 0.08))
+        #expect(shown([.button, .secondary], [.hovered]) == theme.control.mixed(with: .black, 0.08))
+        #expect(shown([.button], [.pressed, .disabled]) == theme.accent.mixed(with: .black, 0.18).opacity(0.4))
+        #expect(shown([.checkbox], [.on]) == theme.accent)
+        #expect(shown([], [.hovered]) == nil)
+    }
+
+    @Test func valuesOfTheAppsOwn() {
+        var sheet = sheet
+        #expect(sheet.style([.button])[GoalColors.self].done == theme.accent)  // from the theme
+        sheet.add(.marked) { $0[GoalColors.self].missed = .black }
+        let marked = sheet.style([.marked])
+        #expect(marked[GoalColors.self].missed == .black)
+        #expect(marked[GoalColors.self].done == theme.accent)
+        #expect(marked == sheet.style([.marked]))
+        #expect(marked != sheet.style([]))
+        #expect(sheet.style([], inside: marked.text)[GoalColors.self].missed == theme.border)  // only text passes down
     }
 
     @Test func statesCannotChangeSizes() {
         var sheet = sheet
-        sheet.add(.selected) {
+        sheet.add(.marked) {
             $0.padding = EdgeInsets(all: 50)
             $0.gap = Size(width: 50, height: 50)
             $0.minSize = Size(width: 50, height: 50)
@@ -69,18 +93,7 @@ extension StyleSheet {
         var expected = sheet.style([.button])
         expected.text.color = .black
         expected.outline = Outline(.black)
-        #expect(sheet.style(sheet.style([.button]), in: [.selected]) == expected)
-    }
-
-    @Test func theBuiltInLook() {
-        let sheet = StyleSheet(theme)
-        let button = sheet.style([.button])
-        #expect(button.fill == theme.accent && button.text.color == theme.onAccent)
-        #expect(sheet.style(button, in: [.pressed]).fill == theme.accent.mixed(with: .black, 0.18))
-        let disabled = sheet.style(button, in: [.pressed, .disabled])
-        #expect(disabled.fill == theme.accent.mixed(with: .black, 0.18).opacity(0.4))
-        #expect(disabled.text.color == theme.onAccent.opacity(0.4))
-        #expect(disabled.outline == nil)
+        #expect(sheet.style(sheet.style([.button]), in: [.marked]) == expected)
     }
 
     @Test func onlyTextPassesDown() {
@@ -90,7 +103,7 @@ extension StyleSheet {
     }
 
     @Test func anOutermostElementGetsTheSheetsText() {
-        #expect(StyleSheet.app(.dark).style([]) == Style(text: TextStyle(color: Theme.dark.text)))
+        #expect(StyleSheet.app(.dark).style([]).text == TextStyle(color: Theme.dark.text))
     }
 
     @Test func anUnknownTagChangesNothing() {

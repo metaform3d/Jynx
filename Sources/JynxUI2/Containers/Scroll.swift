@@ -38,11 +38,11 @@ final class ScrollLayer: PlaceableLayer, CachedDrawing {
     private var height = 0.0
     private var contentHeight = 0.0
     @ObservationIgnored private let state: ScrollState
-    @ObservationIgnored private let theme: @MainActor () -> Theme
+    @ObservationIgnored private let sheet: @MainActor () -> StyleSheet
 
-    init(_ state: ScrollState, theme: @escaping @MainActor () -> Theme) {
+    init(_ state: ScrollState, sheet: @escaping @MainActor () -> StyleSheet) {
         self.state = state
-        self.theme = theme
+        self.sheet = sheet
     }
 
     private var maxOffset: Double { max(0, contentHeight - height) }
@@ -69,7 +69,8 @@ final class ScrollLayer: PlaceableLayer, CachedDrawing {
         let length = max(24, height * height / contentHeight)
         let y = (height - length) * min(1, state.offset / maxOffset)
         let canvas = target.canvas, bounds = target.bounds
-        canvas.fillRoundedRect(x: bounds.maxX - 5, y: y, width: 4, height: length, radius: 2, color: theme().mutedText.opacity(0.45))
+        let style = sheet().style([.scrollBar]), width = style.minSize.width
+        canvas.drawBox(style, in: Rect(x: bounds.maxX - width - 1, y: y, width: width, height: length))
     }
 }
 

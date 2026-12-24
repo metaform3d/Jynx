@@ -46,13 +46,13 @@ struct UIDemo: App {
             ]).show(\.isAskingToClear),
             .hDivider(),
             .hStack([
-                .toggle(\.saved.hideDone, look: SwitchLook()),
+                .toggle(\.saved.hideDone, look: .switch),
                 .text("Hide finished"),
                 .hSpacer(),
                 .button("Clear finished", .secondary) { $0.isConfirming = true }.enable(\.canClear),
             ]),
             .hStack([
-                .toggle(\.saved.darkMode, look: SwitchLook()),
+                .toggle(\.saved.darkMode, look: .switch),
                 .text("Dark").padding(EdgeInsets(right: 16)),
                 .text("Zoom"),
                 .slider(\.saved.zoom, in: 0.75...1.5, step: 0.05),

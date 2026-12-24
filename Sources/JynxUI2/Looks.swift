@@ -27,18 +27,23 @@ public protocol ButtonFace<Model> {
 /// How a boolean control looks. Conform to it for a different graphical style.
 @MainActor
 public protocol BooleanLook {
+    /// The control's kind for the style sheet. The default is one that sheets don't change.
+    var kind: StyleTag { get }
+    /// It is at least this large. The default is zero: the size comes from the style sheet.
     var size: Size { get }
-    /// Draws the control filling `bounds`.
+    /// Draws the control filling `bounds`. When on, `state.style` has the state `.on`.
     func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
 }
 
-/// How the parts of a list around its rows look. Conform to it for a different graphical style.
+extension BooleanLook {
+    public var kind: StyleTag { StyleTag("toggle") }
+    public var size: Size { .zero }
+}
+
+/// How the marks beside a list's rows look. Conform to it for a different graphical style. The
+/// space for them, and their colours, are in the style's `ListStyle`.
 @MainActor
 public protocol ListLook {
-    /// Width of the space for the grips, left of the rows.
-    var gripWidth: Double { get }
-    /// Width of the space for the delete marks, right of the rows.
-    var deleteWidth: Double { get }
     func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
     func drawDelete(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
 }

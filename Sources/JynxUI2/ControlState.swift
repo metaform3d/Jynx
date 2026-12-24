@@ -6,19 +6,22 @@ public struct ControlState {
     /// The pointer is over it. (Not when disabled.)
     public var isHovered: Bool
     public var isEnabled: Bool
-    public var theme: Theme
+    /// As changed by the states it is in.
+    public var style: Style
 
-    public init(isPressed: Bool = false, isHovered: Bool = false, isEnabled: Bool = true, theme: Theme) {
+    public init(isPressed: Bool = false, isHovered: Bool = false, isEnabled: Bool = true, style: Style) {
         self.isPressed = isPressed
         self.isHovered = isHovered
         self.isEnabled = isEnabled
-        self.theme = theme
+        self.style = style
     }
 
-    /// `color`, faded if the control is disabled.
-    public func dimmed(_ color: Color) -> Color { color.opacity(isEnabled ? 1 : 0.4) }
+    public var theme: Theme { style.theme }
+    public func dimmed(_ color: Color) -> Color { style.dimmed(color) }
+    public func shaded(_ color: Color) -> Color { style.shaded(color) }
+}
 
-    /// `color`, faded if the control is disabled, a little darker with the pointer over it,
-    /// and more so while it is pressed.
-    public func shaded(_ color: Color) -> Color { dimmed(color.mixed(with: .black, isPressed ? 0.18 : isHovered ? 0.08 : 0)) }
+extension ClickTracker {
+    /// For a layer's `states`.
+    public var states: [StyleTag] { isPressed ? [.pressed] : isHovered ? [.hovered] : [] }
 }

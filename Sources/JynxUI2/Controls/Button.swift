@@ -20,7 +20,7 @@ public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer, C
         self.init(context, draw: { face.draw($0, $1, in: $2, on: $3) }, action: action)
     }
 
-    private init(_ context: LayerContext<Model>, draw: (@MainActor (Model, ControlState, Rect, SharedCanvas) -> Void)?,
+    init(_ context: LayerContext<Model>, draw: (@MainActor (Model, ControlState, Rect, SharedCanvas) -> Void)?,
                  action: @escaping @MainActor (Model) -> Void) {
         self.context = context
         drawFace = draw
@@ -29,7 +29,7 @@ public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer, C
 
     public var acceptsFocus: Bool { true }
 
-    public var states: [StyleTag] { click.isPressed ? [.pressed] : click.isHovered ? [.hovered] : [] }
+    public var states: [StyleTag] { click.states }
 
     public func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool {
         if click.handle(event, in: geometry.bounds) { action(context.model) }
@@ -38,7 +38,7 @@ public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer, C
 
     public func draw(_ target: SharedDrawContext) {
         if let drawFace {
-            drawFace(context.model, context.state(click), target.bounds, target.canvas)
+            drawFace(context.model, context.state(states), target.bounds, target.canvas)
         } else {
             target.canvas.drawBox(context.style(states), in: target.bounds)
         }
@@ -57,14 +57,14 @@ extension UIElement {
         button(.text(title), tags) { ButtonLayer($0, action: action) }
     }
 
-    /// A button drawn by hand.
+    /// A button drawn by hand. It has no tags to start with; those it is given are for the face to use.
     public static func button(_ face: some ButtonFace<Model>, action: @escaping @MainActor (Model) -> Void) -> UIElement {
-        UIElement(Box(width: face.width, height: face.height)) { ButtonLayer($0, face: face, action: action) }
+        var element = UIElement(Box(width: face.width, height: face.height)) { ButtonLayer($0, face: face, action: action) }
+        element.takesTags = true
+        return element
     }
 
     static func button(_ title: UIElement, _ tags: [StyleTag], layer: @escaping MakeLayer) -> UIElement {
-        var element = UIElement(Border(.zero), [title], layer: layer)
-        element.takesTags = true
-        return element.tagged(([.button] + tags).map { ($0, nil) })
+        UIElement(.button, Border(.zero), [title], layer: layer).tagged(tags.map { ($0, nil) })
     }
 }

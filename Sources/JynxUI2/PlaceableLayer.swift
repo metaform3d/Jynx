@@ -16,10 +16,14 @@ public protocol PlaceableLayer: Layer {
     /// The states it is in now, such as `.pressed`, in the order they apply. The elements inside
     /// it get them too. The default is none. (`.disabled` is added by the layout.)
     var states: [StyleTag] { get }
+    /// More states, for only one of its element's children: a control with several parts, such as
+    /// a choice. The default is none.
+    func states(ofChild index: Int) -> [StyleTag]
 }
 
 extension PlaceableLayer {
     public var isTextInput: Bool { false }
     public var states: [StyleTag] { [] }
+    public func states(ofChild index: Int) -> [StyleTag] { [] }
     public func placed(size: Size, children: [Rect]) {}
 }

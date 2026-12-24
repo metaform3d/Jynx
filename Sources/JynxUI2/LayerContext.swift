@@ -17,8 +17,8 @@ public struct LayerContext<Model: AnyObject & Observable> {
     public var theme: @MainActor () -> Theme { { [sheet] in sheet().theme } }
 
     let sheet: @MainActor () -> StyleSheet
-    /// The element's style without its states, as of the last layout.
-    let layoutStyle: @MainActor () -> Style
+    /// The element's style without its states, as of the last layout. For sizes.
+    public let layoutStyle: @MainActor () -> Style
     /// The states of the elements around it.
     let outerStates: @MainActor () -> [StyleTag]
 
@@ -28,17 +28,14 @@ public struct LayerContext<Model: AnyObject & Observable> {
     public func style(_ states: [StyleTag] = [], textColor: Color? = nil) -> Style {
         var style = layoutStyle()
         if let textColor { style.text.color = textColor }
-        return sheet().style(style, in: outerStates() + states + (isEnabled() ? [] : [.disabled]))
+        let all = outerStates() + states
+        return sheet().style(style, in: isEnabled() ? all : all.filter { $0 != .hovered } + [.disabled])
     }
 
-    /// The state for a look to draw.
-    public func state(isPressed: Bool = false, isHovered: Bool = false) -> ControlState {
-        let isEnabled = isEnabled()
-        return ControlState(isPressed: isPressed, isHovered: isHovered && isEnabled, isEnabled: isEnabled, theme: theme())
-    }
-
-    public func state(_ click: ClickTracker) -> ControlState {
-        state(isPressed: click.isPressed, isHovered: click.isHovered)
+    /// What a look draws with, for a layer in these states.
+    public func state(_ states: [StyleTag] = []) -> ControlState {
+        ControlState(isPressed: states.contains(.pressed), isHovered: states.contains(.hovered) && isEnabled(),
+                     isEnabled: isEnabled(), style: style(states))
     }
 
     /// Reads a value from the model, each time it is called.

@@ -67,6 +67,23 @@ public struct UIElement<Model: AnyObject & Observable> {
         takesTags = true
     }
 
+    /// A control: a layer that draws the element's style itself, and takes its input. `kind` is
+    /// its first tag, and `.tag` adds more to it. Its size can come from the style alone, with
+    /// `minSize`.
+    public init(_ kind: StyleTag, _ arrangement: any Arrangement = Border(.zero), _ children: [UIElement] = [], layer: @escaping MakeLayer) {
+        self.init(arrangement, children, layer: layer)
+        takesTags = true
+        tags = [(kind, nil)]
+    }
+
+    /// A control whose arrangement depends on its own style, as `padding` and `minSize` needn't.
+    public init(_ kind: StyleTag, _ children: [UIElement] = [], styled arrangement: @escaping @MainActor (Style) -> any Arrangement,
+                layer: @escaping MakeLayer) {
+        self.init(children, styled: arrangement)
+        makeLayer = layer
+        tags = [(kind, nil)]
+    }
+
     /// The most general one, for elements whose arrangement depends on both.
     init(reading arrangement: @escaping @MainActor (Model, Style) -> any Arrangement, layer: MakeLayer?) {
         self.arrangement = arrangement

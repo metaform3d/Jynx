@@ -17,7 +17,8 @@ The top folder has the protocols, and the general code that works with anything 
 |---|---|
 | `UIElement`, `LayerContext` | Describing a UI |
 | `Arrangement`, `Extent` | Layout: the protocol, and lengths in one dimension |
-| `Style`, `StyleSheet` | How things look, by tags |
+| `Style`, `StyleValues`, `StyleSheet` | How things look, by tags |
+| `StandardStyle` | The tags JynxUI2 uses itself, and their usual look |
 | `PlaceableLayer`, `Looks`, `ListModel` | The other protocols to conform to |
 | `Layout`, `Junction` | The live tree and the layout process |
 | `HostLayer`, `LayoutLayer`, `Modal`, `KeyboardFocus` | Connecting it to the app's layers and input |
@@ -348,7 +349,21 @@ Buttons:
   and applies to everything in the disabled part, including the fill of tagged boxes.
 - **Touch is a variation of the sheet:** see `forTouch()` in UI2ListDemo, which can switch while running.
 
-Next: the other controls, which draw with the sheet's `theme` until then, and properties that apps add.
+The other controls:
+
+- **Each control has a kind,** as a button does: `.checkbox`, `.switch`, `.slider`, `.choice`, `.option`, `.textField`,
+  `.dismiss`, `.list`. So do `.scrollBar` and `.focusRing`. All are in `StandardStyle.swift`.
+- **Controls use the ordinary values where they can.** A checkbox is a box with a fill and outline, whose
+  mark has the text's colour. `.on`, `.selected` and `.focused` are states like the others.
+- **What doesn't fit is in a struct of its own,** a `StyleValues`: `$0[SliderStyle.self].track = .black`. Apps add
+  theirs in the same way. Its values start from the theme, so nothing has to be registered.
+- **`shade` and `opacity` are how hovering, pressing and disabling show.** They work with any colour,
+  so a control needs no rules of its own for them, only to draw with `style.shaded` and `style.dimmed`.
+- **A control can give states to only one child** (`states(ofChild:)`). So an option in a choice is an
+  ordinary tagged box around a text.
+- **`ButtonFace`, `BooleanLook` and `ListLook` remain** for drawing by hand, with `state.style` to draw from.
+
+Next: convert the other demos, then decide which of `theme:`, `color:` and `.background` stay.
 
 ## Open
 
@@ -357,8 +372,7 @@ Next: the other controls, which draw with the sheet's `theme` until then, and pr
 - Scrolling to a control that Tab reaches outside the visible part.
 - Reordering and deleting list rows with the keyboard.
 - The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.
-- With a style sheet the rest of a control doesn't grow for touch yet: checkboxes stay 20 points.
-- A tag on a list goes on a box around it, so it can't set the gap between rows; `gap:` can.
+- `.tag` after a list goes on a box around it, so a tag for the gap between rows has to be in `.list(row, \.tasks, .rows)`.
 - A tag the sheet doesn't have is ignored without a word.
 - Behaviors that differ by item (one that can't be deleted), and selecting rows.
 - `Theme`, `Binding`, `Size`, `EdgeInsets`, `Alignment` and `Axis` still come from JynxUI.

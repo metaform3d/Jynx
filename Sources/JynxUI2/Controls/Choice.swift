@@ -1,13 +1,13 @@
 import Jynx
 import Observation
 
-/// Picks one of several values by its title. This layer draws the buttons and takes the
-/// clicks; a row of padded texts does the layout. The arrow keys pick the next or previous one.
+/// Picks one of several values by its title. This layer takes the clicks and draws what is
+/// behind the options, each of which is an element that draws itself. The arrow keys pick the next or previous one.
 @Observable @MainActor
 public final class ChoiceLayer<Model: AnyObject & Observable, Value: Equatable>: PlaceableLayer, CachedDrawing {
     public let cache = DrawCache()
     public var placement = LayerPlacement.fill
-    /// One per value, around its text and padding.
+    /// Where the options are.
     private var buttons: [Rect] = []
     private var click = ClickTracker()
     private var pressed: Int?
@@ -53,23 +53,12 @@ public final class ChoiceLayer<Model: AnyObject & Observable, Value: Equatable>:
         if values[index] != selection.get() { selection.set(values[index]) }
     }
 
-    private func fill(_ r: Rect, _ color: Color, on canvas: SharedCanvas) {
-        canvas.fillRoundedRect(x: r.x, y: r.y, width: r.width, height: r.height, radius: context.theme().cornerRadius, color: color)
+    public func states(ofChild index: Int) -> [StyleTag] {
+        let isPressed = click.isPressed && pressed == index
+        return (values[index] == selection.get() ? [.selected] : []) + (isPressed ? [.pressed] : hovered == index ? [.hovered] : [])
     }
 
-    public func draw(_ target: SharedDrawContext) {
-        let canvas = target.canvas, bounds = target.bounds
-        let theme = context.theme(), selected = selection.get()
-        fill(bounds, context.state().dimmed(theme.control), on: canvas)
-        for (i, r) in buttons.enumerated() {
-            let state = context.state(isPressed: click.isPressed && pressed == i, isHovered: hovered == i)
-            if values[i] == selected {
-                fill(r, state.shaded(theme.accent), on: canvas)
-            } else if state.isPressed || state.isHovered {
-                fill(r, state.shaded(theme.control), on: canvas)
-            }
-        }
-    }
+    public func draw(_ target: SharedDrawContext) { target.canvas.drawBox(context.style(), in: target.bounds) }
 }
 
 extension UIElement {
@@ -79,15 +68,18 @@ extension UIElement {
     public static func choice<Value: Equatable>(_ options: [(title: String, value: Value)],
                                                 selection: ReferenceWritableKeyPath<Model, Value>) -> UIElement {
         let titles = options.map { option in
-            let flow = TextFlow(option.title), value = option.value
-            return UIElement(flow) { context in
-                let selected = context.value(selection)
-                return TextLayer({ flow }, color: {
-                    context.state().dimmed(selected() == value ? context.theme().onAccent : context.theme().text)
-                })
-            }.padding(horizontal: 12, vertical: 6)
+            UIElement(.option, Border(.zero), [.text(option.title)]) { context in
+                BoxLayer(takesPointer: false) {
+                    var style = context.style()
+                    if style.fill == nil, style.shade > 0 {  // shades the choice behind it
+                        style.fill = .black.opacity(style.shade)
+                        style.shade = 0
+                    }
+                    return style
+                }
+            }
         }
-        return UIElement(Stack(.horizontal, gap: 0), titles) { context in
+        return UIElement(.choice, titles, styled: { Stack(.horizontal, gap: $0.gap.width) }) { context in
             ChoiceLayer(context, options.map(\.value), selection: context.binding(selection))
         }
     }

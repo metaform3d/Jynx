@@ -7,30 +7,13 @@ import Jynx
 ///         static let dialog = StyleTag("dialog")
 ///     }
 ///
-/// Those below are what JynxUI2 uses itself. Every `StyleSheet` has a look for them, to be
-/// changed by adding to it.
+/// JynxUI2 has tags of its own for controls and their states. Every `StyleSheet` has a look for
+/// them, to be changed by adding to it.
 public struct StyleTag: Hashable, Sendable {
     public let name: String
 
     /// Tags with the same name are the same tag.
     public init(_ name: String) { self.name = name }
-}
-
-extension StyleTag {
-    /// Every button with a title has this, before its other tags.
-    public static let button = StyleTag("button")
-    /// A button for an action that matters less.
-    public static let secondary = StyleTag("secondary")
-}
-
-/// States, which elements get by themselves while they are in them. What is inside an element
-/// has its states too, so the title of a button knows when the button is pressed.
-extension StyleTag {
-    /// The pointer is over it, not pressing.
-    public static let hovered = StyleTag("hovered")
-    public static let pressed = StyleTag("pressed")
-    /// See `UIElement.enable`. It comes after the others.
-    public static let disabled = StyleTag("disabled")
 }
 
 /// What each tag changes in a `Style`.
@@ -62,20 +45,7 @@ public struct StyleSheet: Sendable {
     public init(_ theme: Theme = .light) {
         self.theme = theme
         text = TextStyle(theme)
-        add(.button) {
-            $0.padding = EdgeInsets(horizontal: 14, vertical: 7)
-            $0.fill = theme.accent
-            $0.cornerRadius = theme.cornerRadius
-            $0.text.color = theme.onAccent
-        }
-        add(.secondary) { $0.fill = theme.control; $0.text.color = theme.text }
-        add(.hovered) { $0.fill = $0.fill?.mixed(with: .black, 0.08) }
-        add(.pressed) { $0.fill = $0.fill?.mixed(with: .black, 0.18) }
-        add(.disabled) {
-            $0.fill = $0.fill?.opacity(0.4)
-            $0.outline = $0.outline.map { Outline($0.color.opacity(0.4), width: $0.width) }
-            $0.text.color = $0.text.color.opacity(0.4)
-        }
+        addStandardTags()
     }
 
     /// Adds to what `tag` changes. It comes after what the tag changed already, so a variation
@@ -100,6 +70,7 @@ public struct StyleSheet: Sendable {
     public func style(_ tags: [StyleTag], inside text: TextStyle? = nil) -> Style {
         var style = Style(text: text ?? self.text)
         style.gap = gap
+        style.theme = theme
         apply(tags, to: &style)
         return style
     }

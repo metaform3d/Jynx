@@ -15,13 +15,28 @@ public struct Style: Equatable, Sendable {
     /// What is drawn behind it. Nothing if nil.
     public var fill: Color?
     public var outline: Outline?
-    /// Of the fill and the outline.
+    /// Of the fill and the outline. `.infinity` makes the ends round.
     public var cornerRadius = 0.0
+    /// How much darker its main colour is, usually the fill, from 0 to 1. For states: it works
+    /// with any colour, in any control.
+    public var shade = 0.0
+    /// Of everything it draws, but not of what is inside it.
+    public var opacity = 1.0
 
     /// For the text in it, and in everything inside it.
     public var text: TextStyle
 
+    /// The colours that `StyleValues` start from: the sheet's.
+    public internal(set) var theme = Theme.light
+    var added = Added()
+
     public init(text: TextStyle = TextStyle()) { self.text = text }
+
+    /// `color` with the style's opacity. Everything a control draws should have it.
+    public func dimmed(_ color: Color) -> Color { opacity == 1 ? color : color.opacity(opacity) }
+
+    /// `color` with the style's shade and opacity, for the control's main colour.
+    public func shaded(_ color: Color) -> Color { dimmed(shade == 0 ? color : color.mixed(with: .black, shade)) }
 }
 
 /// A line just inside an element's edges.

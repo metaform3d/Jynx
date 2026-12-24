@@ -12,8 +12,6 @@ struct Surroundings {
     var startsFocused = false
     /// The states of the layers around the element.
     var states: @MainActor () -> [StyleTag] = { [] }
-
-    var theme: @MainActor () -> Theme { { [sheet] in sheet().theme } }
 }
 
 /// An element's style, where its layer can observe it.
@@ -92,7 +90,7 @@ final class Junction {
                                   layoutStyle: { currentStyle.value }, outerStates: around.states))
             }
         } else if let scroll {
-            makeLayer = { around in ScrollLayer(scroll, theme: around.theme) }
+            makeLayer = { around in ScrollLayer(scroll, sheet: around.sheet) }
         } else {
             makeLayer = nil
         }
@@ -192,7 +190,13 @@ final class Junction {
             host = HostLayer(layer, modelID: modelID, isEnabled: around.isEnabled,
                              focus: around.focus, startsFocused: around.startsFocused)
         }
-        let inside = children.flatMap { $0.makeLayers(in: around) }
+        let inside = children.enumerated().flatMap { index, child in
+            var around = around
+            if let layer = host?.layer {
+                around.states = { [states = around.states] in states() + layer.states(ofChild: index) }
+            }
+            return child.makeLayers(in: around)
+        }
         let made: [any Layer]
         if let host, readRows != nil || scroll != nil || !inside.isEmpty {
             let group = GroupLayer(context: around.app, root: host, sublayers: inside)

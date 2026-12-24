@@ -69,10 +69,12 @@ extension StyleSheet {
         return sheet
     }
 
-    /// The same with larger buttons, farther apart.
+    /// The same with larger controls, farther apart.
     func forTouch() -> StyleSheet {
         var sheet = self
         sheet.add(.button) { $0.minSize = Size(width: 80, height: 44) }
+        sheet.add(.checkbox) { $0.minSize = Size(width: 28, height: 28) }
+        sheet.add(.list) { $0[ListStyle.self].gripWidth = 36; $0[ListStyle.self].deleteWidth = 36 }
         sheet.add(.actions) { $0.gap.width = 16 }
         sheet.add(.row) { $0.padding = EdgeInsets(horizontal: 14, vertical: 12) }
         return sheet

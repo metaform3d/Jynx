@@ -64,9 +64,8 @@ public final class Layout<Model: AnyObject & Observable> {
         if let layer { return layer }
         self.context = context
         focus.drawRing = { [sheet] target in
-            let bounds = target.bounds, theme = sheet().theme
-            target.canvas.strokeRoundedRect(x: bounds.x - 1, y: bounds.y - 1, width: bounds.width + 2, height: bounds.height + 2,
-                                            radius: theme.cornerRadius + 1, color: theme.focusRing, lineWidth: 2)
+            let bounds = target.bounds, style = sheet().style([.focusRing]), line = style.outline?.width ?? 0
+            target.canvas.drawBox(style, in: Rect(x: bounds.x - line, y: bounds.y - line, width: bounds.width + 2 * line, height: bounds.height + 2 * line))
         }
         let layer = LayoutLayer(context, root.makeLayers(in: Surroundings(app: context, sheet: sheet, focus: focus)), focus: focus)
         self.layer = layer

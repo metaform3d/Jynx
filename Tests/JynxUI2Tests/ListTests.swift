@@ -50,11 +50,11 @@ final class ListOwner {
 
     @Test func behaviorsMakeRoomBesideTheRows() {
         let layout = make()
-        let look = PlainListLook()
+        let style = ListStyle(.light)
         #expect(rows(layout)[0].rect.x == 0)
         owner.list.behaviors = [.move, .delete]
-        #expect(rows(layout)[0].rect.x == look.gripWidth)
-        #expect(layout.root.children[0].rect.width == look.gripWidth + 20 + look.deleteWidth)
+        #expect(rows(layout)[0].rect.x == style.gripWidth)
+        #expect(layout.root.children[0].rect.width == style.gripWidth + 20 + style.deleteWidth)
     }
 
     @Test func anotherListReplacesAllRows() {

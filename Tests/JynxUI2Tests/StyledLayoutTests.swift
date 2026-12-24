@@ -121,4 +121,13 @@ private final class StyledModel {
         #expect(title.y == (44 - title.height) / 2)
         #expect(title.x == (button.rect.width - title.width) / 2)
     }
+
+    @Test func controlsTakeTheirSizesFromTheSheet() {
+        func size(_ control: UIElement<StyledModel>) -> Size { arranged(.hStack(alignment: .start, [control])).root.children[0].rect.size }
+        #expect(size(.toggle(\.isTight)) == Size(width: 20, height: 20))
+        #expect(size(.toggle(\.isTight).tag(.tall)) == Size(width: 50, height: 44))
+        #expect(size(.toggle(\.isTight, look: .switch)) == Size(width: 36, height: 20))
+        #expect(size(.dismiss(.ok).tag(.tall)) == Size(width: 50, height: 44))
+        #expect(size(.textField(\.title).tag(.title)).height > size(.textField(\.title)).height)
+    }
 }
