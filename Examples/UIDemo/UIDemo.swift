@@ -33,7 +33,7 @@ struct UIDemo: App {
                     .background(\.control, cornerRadius: 12),
             ]),
             .hStack([
-                .textField(\.draft, placeholder: "Add a task…") { $0.addDraft() },
+                .textField(\.draft, placeholder: "Add a task…") { $0.addDraft() }.startsFocused(),
                 .button("Add") { $0.addDraft() }.enable(\.canAdd),
             ]),
             .list(row, \.self).scrolling(),

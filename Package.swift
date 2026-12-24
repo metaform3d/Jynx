@@ -19,8 +19,10 @@ let package = Package(
         .executable(name: "AppViewDemo", targets: ["AppViewDemo"]),
         .executable(name: "SpriteDemo", targets: ["SpriteDemo"]),
         .executable(name: "AudioDemo", targets: ["AudioDemo"]),
+        .library(name: "JynxUI2", targets: ["JynxUI2"]),
         .executable(name: "UI2Demo", targets: ["UI2Demo"]),
         .executable(name: "UI2ListDemo", targets: ["UI2ListDemo"]),
+        .executable(name: "UI2CalendarDemo", targets: ["UI2CalendarDemo"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftwasm/JavaScriptKit", exact: "0.65.0"),
@@ -97,6 +99,7 @@ let package = Package(
         .target(name: "JynxUI2", dependencies: ["Jynx"], exclude: ["DESIGN.md"]),
         .executableTarget(name: "UI2Demo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UI2Demo"),
         .executableTarget(name: "UI2ListDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UI2ListDemo"),
+        .executableTarget(name: "UI2CalendarDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UI2CalendarDemo"),
         .testTarget(name: "JynxUI2Tests", dependencies: ["Jynx", "JynxUI2"]),
 
         // .wgsl files -> ShaderSource with WGSL + GLSL (via naga) for WebGL2. Runs on the build machine.

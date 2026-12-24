@@ -29,6 +29,10 @@ public struct UIElement<Model: AnyObject & Observable> {
     var readRows: (@MainActor (Model, _ old: [ObjectIdentifier: Junction]) -> Junction.Rows)?
     /// The junction gives it a `ScrollLayer`.
     var isScrolling = false
+    /// Only the first child with the width it prefers is there.
+    var showsFirstFitting = false
+    /// What is in it may have the keyboard at first.
+    var canStartFocused = false
     let makeLayer: MakeLayer?
     var enabledPath: KeyPath<Model, Bool>?
     var isShown: (@MainActor (Model) -> Bool)?
@@ -74,8 +78,13 @@ public struct LayerContext<Model: AnyObject & Observable> {
     public let theme: @MainActor () -> Theme
 
     /// The state for a look to draw.
-    public func state(isPressed: Bool = false) -> ControlState {
-        ControlState(isPressed: isPressed, isEnabled: isEnabled(), theme: theme())
+    public func state(isPressed: Bool = false, isHovered: Bool = false) -> ControlState {
+        let isEnabled = isEnabled()
+        return ControlState(isPressed: isPressed, isHovered: isHovered && isEnabled, isEnabled: isEnabled, theme: theme())
+    }
+
+    public func state(_ click: ClickTracker) -> ControlState {
+        state(isPressed: click.isPressed, isHovered: click.isHovered)
     }
 
     /// Reads a value from the model, each time it is called.

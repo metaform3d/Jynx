@@ -62,7 +62,7 @@ extension Theme {
 }
 
 /// A UI described in one expression: text from the model, a toggle in two styles bound to the
-/// same value, a custom control (`choice`), a button, and a note that is only there sometimes.
+/// same value, a choice, a button, and a note that is only there sometimes.
 /// The counter is a layout for its own type of model, used for two of them: the second is only
 /// there once there is a previous counter. Laid out again when the window's size, the text, or the note's presence changes.
 @main
@@ -89,7 +89,7 @@ struct UI2Demo: App {
                 .toggle(\.isOn),
                 .toggle(\.isOn, look: LampLook()),
                 .hSpacer(),
-                .choice(["Small", "Medium", "Large"], selection: \.size).enable(\.canChooseSize),
+                .choice([("Small", 0), ("Medium", 1), ("Large", 2)], selection: \.size).enable(\.canChooseSize),
             ]),
             .hStack([
                 .button("Reset") { $0.reset() }.enable(\.canReset),

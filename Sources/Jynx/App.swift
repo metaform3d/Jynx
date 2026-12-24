@@ -20,6 +20,11 @@ public final class AppContext {
     public internal(set) var width: Int { didSet { syncRouterSize() } }
     public internal(set) var height: Int { didSet { syncRouterSize() } }
 
+    /// A canvas for the app's layers to share. Each `Canvas` has textures and pipelines of its
+    /// own (over 4 MB), so an app with a layer for every control needs to share one. A layer
+    /// using it draws and calls `render` within its `draw`, leaving nothing for the next one.
+    public private(set) lazy var canvas = Canvas(gpu: gpu)
+
     let router = LayerRouter()
     let modals = ModalStack()
 

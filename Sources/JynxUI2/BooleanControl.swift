@@ -28,20 +28,19 @@ public final class BooleanControl<Model: AnyObject & Observable>: PlaceableLayer
         self.context = context
         self.value = value
         self.look = look
-        canvas = Canvas(gpu: context.app.gpu)
+        canvas = context.app.canvas
     }
 
     public func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool {
         if click.handle(event, in: geometry.bounds) { value.set(!value.get()) }
-        switch event {
-        case .pointerDown, .pointerMove, .pointerUp: return true
-        default: return false
-        }
+        return ClickTracker.uses(event)
     }
+
+    public var acceptsFocus: Bool { true }
 
     public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
         canvas.draw(frame, in: geometry) { bounds in
-            look.draw(isOn: value.get(), context.state(isPressed: click.isPressed), in: bounds, on: canvas)
+            look.draw(isOn: value.get(), context.state(click), in: bounds, on: canvas)
         }
     }
 }

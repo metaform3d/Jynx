@@ -11,7 +11,7 @@ final class ProgressRingLayer: PlaceableLayer {
     @ObservationIgnored private let canvas: Canvas
 
     init(_ app: AppContext, fraction: @escaping @MainActor () -> Double, theme: @escaping @MainActor () -> Theme) {
-        canvas = Canvas(gpu: app.gpu)
+        canvas = app.canvas
         self.fraction = fraction
         self.theme = theme
     }

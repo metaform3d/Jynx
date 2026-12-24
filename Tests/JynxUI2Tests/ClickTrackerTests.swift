@@ -55,4 +55,17 @@ import Testing
         let clicked6 = click.handle(.pointerUp(at(10, .secondary)), in: bounds)
         #expect(!clicked6)
     }
+
+    @Test func spaceClicksWhenReleasedAndEnterAtOnce() {
+        var click = ClickTracker()
+        let bounds = Rect(x: 0, y: 0, width: 10, height: 10)
+        func send(_ events: InputEvent...) -> [Bool] { events.map { click.handle($0, in: bounds) } }
+        let early = send(.keyUp(.space), .keyDown(.space))
+        #expect(early == [false, false])
+        #expect(click.isPressed)
+        let released = send(.keyUp(.space), .keyDown(.space), .focusLost, .keyUp(.space))
+        #expect(released == [true, false, false, false])  // leaving cancels it
+        let enter = send(.keyDown(.enter), .keyDown(.enter), .keyUp(.enter), .keyDown(.enter))
+        #expect(enter == [true, false, false, true])  // held down, it clicks once
+    }
 }

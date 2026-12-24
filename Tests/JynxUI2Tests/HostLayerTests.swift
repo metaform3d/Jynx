@@ -27,20 +27,20 @@ final class RecordingLayer: PlaceableLayer {
 
     @Test func disabledLayersGetNoPressesOrKeys() {
         let layer = RecordingLayer()
-        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { false })
+        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { false }, focus: KeyboardFocus())
         host.show(true)
         #expect(host.handle(.pointerDown(press), in: geometry))  // used up, not passed to what's behind
         _ = host.handle(.pointerUp(press), in: geometry)
         #expect(!host.handle(.keyDown(.space), in: geometry))
         #expect(layer.log.isEmpty)
-        #expect(!host.acceptsFocus)
+        #expect(!host.canTakeFocus)
     }
 
     @Test func aPressBegunWhileEnabledFinishes() {
         let model = TestModel()
         model.count = 1
         let layer = RecordingLayer()
-        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { model.hasCount })
+        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { model.hasCount }, focus: KeyboardFocus())
         host.show(true)
         _ = host.handle(.pointerDown(press), in: geometry)
         model.count = 0
@@ -50,20 +50,20 @@ final class RecordingLayer: PlaceableLayer {
 
     @Test func hiddenLayersLetThePointerThrough() {
         let layer = RecordingLayer()
-        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { true })
+        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { true }, focus: KeyboardFocus())
         #expect(!host.hitTest(x: 10, y: 10, in: geometry))  // not laid out yet
         host.show(true)
         #expect(host.hitTest(x: 10, y: 10, in: geometry))
         host.show(false)
         #expect(!host.hitTest(x: 10, y: 10, in: geometry))
-        #expect(!host.acceptsFocus)
+        #expect(!host.canTakeFocus)
     }
 
     @Test func changingModelsCancelsAPress() {
         let first = TestModel(), second = TestModel()
         let current = Current(first)
         let layer = RecordingLayer()
-        let host = HostLayer(layer, modelID: { ObjectIdentifier(current.model) }, isEnabled: { true })
+        let host = HostLayer(layer, modelID: { ObjectIdentifier(current.model) }, isEnabled: { true }, focus: KeyboardFocus())
         host.show(true)
         _ = host.handle(.pointerDown(press), in: geometry)
         current.model = second
@@ -76,7 +76,7 @@ final class RecordingLayer: PlaceableLayer {
 
     @Test func hidingCancelsAPress() {
         let layer = RecordingLayer()
-        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { true })
+        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { true }, focus: KeyboardFocus())
         host.show(true)
         _ = host.handle(.pointerDown(press), in: geometry)
         host.show(false)

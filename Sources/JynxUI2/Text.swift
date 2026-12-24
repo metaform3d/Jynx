@@ -53,7 +53,7 @@ public final class TextLayer: PlaceableLayer {
     @ObservationIgnored private let canvas: Canvas
 
     public init(_ app: AppContext, _ flow: @escaping @MainActor () -> TextFlow, color: @escaping @MainActor () -> Color) {
-        canvas = Canvas(gpu: app.gpu)
+        canvas = app.canvas
         self.flow = flow
         self.color = color
     }

@@ -95,7 +95,7 @@ Decided:
   takes the slack, by count.
 - **A control and its layout are related by the result.** A composite control's element uses a
   ready-made arrangement for its parts, and its layer is told where they went
-  (`placed(size:children:)`), to draw to match. See Examples/UI2Demo/Choice.swift.
+  (`placed(size:children:)`), to draw to match. See Choice.swift.
 - **Modifiers are elements.** `.padding(4)` puts a `Border` around the element.
 - **One element type, children as array arguments.** Leading-dot syntax gives completion. It
   rules out a result builder: Swift joins a line starting with "." to the line before.
@@ -201,12 +201,51 @@ Done differently from the old version: finished tasks are deleted after a questi
 old one swapped layouts; and tasks are `@Observable` classes, as list items must be. Old saved
 lists still load.
 
+## Step 10: what Habit needs
+
+*2026-12-23*
+
+Everything Habit's UI does can now be built, though Habit itself hasn't been changed.
+Examples/UI2CalendarDemo has the same structure, and uses all of this.
+
+| Habit has | JynxUI2 has |
+|---|---|
+| `SizeSelector` | `.firstFitting([wide, narrow])` |
+| `Grid(columns:)`, `Grid(equalColumns:)` | `.grid(columns: 2, ...)`, `.grid(equalColumns: 7, ...)`, `.empty` |
+| `autoScale = 0.8` | `layout.arrange(filling: context, shrinkingTo: 0.8)` |
+| A `UILayer` as a modal | `context.addModalLayer("name", Layout(...))`, or with a closure that makes one |
+| `DismissButton`, `DismissButtons` | `.dismiss(.cancel)`, `.dismiss(.ok).enable(\.isValid)` |
+| `Choice` | `.choice([("1", 1), ...], selection: \.count)` |
+| `Button` subclasses that draw | A `ButtonFace` struct: `.button(DayFace(day: 5)) { $0.cycle(5) }` |
+| `Circle`, `Rectangle`, `.border` | `.circle`, `.rectangle`, `.border` |
+| `.frame`, `.align`, `.flex` | `.frame`, `.hAlign` / `.vAlign` / `.centered()`, `.hStretch(2)` |
+| A closure with an index, `{ i < count }` | A subscript in the key path: `.show(\.[hasGoal: 2])` |
+
+Decided:
+
+- **"Fits" means the width it prefers.** Widths are settled before heights, so a version can't be
+  chosen by its height. Text prefers one line, so a version with a long paragraph is rarely chosen.
+- **Shrinking comes last.** The arrangement for the full size is tried first, with narrower
+  versions and wrapped text. `.keepWidth()` stops something from wrapping.
+- **The keyboard belongs to the UI, not to layers.** `KeyboardFocus` knows which control has it;
+  the app sees the whole UI as one layer. A control says `acceptsFocus`, and gets keys only while
+  it has the keyboard. The ring around it is drawn for it.
+- **Clicking a button doesn't take the keyboard from a text field,** so typing can go on. Only
+  text takes it with a click; Tab reaches the rest.
+- **Nothing has the keyboard at first unless the layout says so,** with `.startsFocused()`.
+- **A modal is a `Layout` like any other,** centred by its own elements. Its buttons only say how it
+  was closed. What that means is up to whoever showed it, so a form edits a draft model, copied
+  back on `.ok`.
+- **`ButtonFace` is a struct, not a closure,** as with looks: a style has a name and can be reused.
+- **All layers in an app draw with one `Canvas`** (`context.canvas`). With one each, 700 controls
+  would take about 3 GB, as every `Canvas` has its own 4 MB of glyphs. A layer for every control
+  still means a render pass for each: 380 controls ran at 60 frames a second in a release build,
+  and about 15 in a debug one.
+
 ## Open
 
-- Moving the keyboard: Tab between fields, Space/Enter on buttons, a visible focus.
-- Modal layers made from a `Layout`.
-- Hover, which no control shows yet.
-- "The narrow version if the wide one doesn't fit": with widths settled first, it can choose by
-  width alone.
+- Scrolling to a control that Tab reaches outside the visible part.
+- Reordering and deleting list rows with the keyboard.
+- The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.
 - Behaviors that differ by item (one that can't be deleted), and selecting rows.
 - `Theme`, `Binding`, `Size`, `EdgeInsets`, `Alignment` and `Axis` still come from JynxUI.

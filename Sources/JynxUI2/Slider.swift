@@ -1,11 +1,13 @@
 import Jynx
 import Observation
 
-/// A layer that picks a number in a range, by clicking or dragging along a track.
+/// A layer that picks a number in a range, by clicking or dragging along a track, or with
+/// the arrow keys.
 @Observable @MainActor
 public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer {
     public var placement = LayerPlacement.fill
     private var isPressed = false
+    private var isHovered = false
     @ObservationIgnored private let context: LayerContext<Model>
     @ObservationIgnored private let value: Binding<Double>
     @ObservationIgnored private let range: ClosedRange<Double>
@@ -18,8 +20,10 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer {
         self.value = value
         self.range = range
         self.step = step
-        canvas = Canvas(gpu: context.app.gpu)
+        canvas = context.app.canvas
     }
+
+    public var acceptsFocus: Bool { true }
 
     public func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool {
         switch event {
@@ -27,11 +31,17 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer {
             isPressed = true
             set(x: p.x, in: geometry.bounds)
         case .pointerMove(let p):
+            isHovered = true
             if isPressed { set(x: p.x, in: geometry.bounds) }
         case .pointerUp(let p) where p.button == .primary:
             isPressed = false
         case .pointerExit:
             isPressed = false
+            isHovered = false
+        case .keyDown(.arrowLeft), .keyDown(.arrowDown):
+            set(value.get() - keyStep)
+        case .keyDown(.arrowRight), .keyDown(.arrowUp):
+            set(value.get() + keyStep)
         case .pointerDown, .pointerUp:
             break
         default:
@@ -40,17 +50,24 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer {
         return true
     }
 
+    private var keyStep: Double { step ?? (range.upperBound - range.lowerBound) / 20 }
+
     private func set(x: Double, in bounds: Rect) {
-        let length = bounds.width - 2 * radius, span = range.upperBound - range.lowerBound
+        let length = bounds.width - 2 * radius
         guard length > 0 else { return }
-        var new = min(max((x - radius) / length, 0), 1) * span
+        set(range.lowerBound + (x - radius) / length * (range.upperBound - range.lowerBound))
+    }
+
+    /// Sets the nearest value that is allowed.
+    private func set(_ wanted: Double) {
+        var new = min(max(wanted, range.lowerBound), range.upperBound) - range.lowerBound
         if let step, step > 0 { new = (new / step).rounded() * step }
         new = min(range.lowerBound + new, range.upperBound)
         if new != value.get() { value.set(new) }
     }
 
     public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        let state = context.state(isPressed: isPressed), theme = state.theme
+        let state = context.state(isPressed: isPressed, isHovered: isHovered), theme = state.theme
         let span = range.upperBound - range.lowerBound
         let fraction = span > 0 ? min(max((value.get() - range.lowerBound) / span, 0), 1) : 0
         canvas.draw(frame, in: geometry) { bounds in

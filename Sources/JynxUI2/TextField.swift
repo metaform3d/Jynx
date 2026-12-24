@@ -39,7 +39,7 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
         self.text = text
         self.placeholder = placeholder
         self.action = action
-        canvas = Canvas(gpu: context.app.gpu)
+        canvas = context.app.canvas
     }
 
     isolated deinit { blink?.cancel() }
@@ -49,6 +49,7 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
     // MARK: Input
 
     public var acceptsFocus: Bool { true }
+    public var isTextInput: Bool { true }
 
     public func textInputArea(in geometry: LayerGeometry) -> Rect? { isFocused ? geometry.rect : nil }
 

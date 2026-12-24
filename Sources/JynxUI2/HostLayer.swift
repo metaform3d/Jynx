@@ -8,6 +8,7 @@ import Observation
 ///   the layer. A press that began while it was enabled can finish.
 /// - If it is hidden or its model becomes a different object during a press, the press is
 ///   cancelled: the layer gets `pointerExit`, and no release.
+/// - It gets keyboard events only while it has the keyboard, from the UI's `KeyboardFocus`.
 @Observable @MainActor
 final class HostLayer: Layer {
     /// Set by each layout. False until the first, when the layer has no place yet.
@@ -15,15 +16,23 @@ final class HostLayer: Layer {
     @ObservationIgnored let layer: any PlaceableLayer
     @ObservationIgnored private let isEnabled: @MainActor () -> Bool
     @ObservationIgnored private let modelID: @MainActor () -> ObjectIdentifier
+    @ObservationIgnored private let focus: KeyboardFocus
+    /// Whether it may have the keyboard when the UI is first shown.
+    @ObservationIgnored let startsFocused: Bool
+    /// Where it was last drawn.
+    @ObservationIgnored private var geometry = LayerGeometry(rect: .zero)
     /// Buttons whose press reached the layer, so their release has to as well.
     @ObservationIgnored private var pressed: Set<PointerButton> = []
     /// The model when the press began.
     @ObservationIgnored private var pressedModel: ObjectIdentifier?
 
-    init(_ layer: any PlaceableLayer, modelID: @escaping @MainActor () -> ObjectIdentifier, isEnabled: @escaping @MainActor () -> Bool) {
+    init(_ layer: any PlaceableLayer, modelID: @escaping @MainActor () -> ObjectIdentifier, isEnabled: @escaping @MainActor () -> Bool,
+         focus: KeyboardFocus, startsFocused: Bool = false) {
         self.layer = layer
         self.modelID = modelID
         self.isEnabled = isEnabled
+        self.focus = focus
+        self.startsFocused = startsFocused
     }
 
     func show(_ shown: Bool) {
@@ -40,6 +49,7 @@ final class HostLayer: Layer {
             guard isEnabled() else { return true }  // used up: it mustn't reach what's behind
             if pressed.isEmpty { pressedModel = modelID() }
             pressed.insert(p.button)
+            focus.pressed(on: self)
         case .pointerUp(let p):
             guard pressed.remove(p.button) != nil else { return true }
         case .scroll, .keyDown, .text, .edit:
@@ -55,15 +65,22 @@ final class HostLayer: Layer {
     }
 
     func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        if isShown { layer.draw(frame, in: geometry) }
+        guard isShown else { return }
+        self.geometry = geometry
+        layer.draw(frame, in: geometry)
+        if focus.ringed == ObjectIdentifier(self) { focus.drawRing(frame, geometry) }
     }
 
-    var acceptsFocus: Bool { isShown && isEnabled() && layer.acceptsFocus }
+    // The keyboard. The app's layers don't pass it on to this one (`acceptsFocus` is false):
+    // `KeyboardFocus` does.
+
+    var canTakeFocus: Bool { isShown && isEnabled() && layer.acceptsFocus }
+    func sendKeyboard(_ event: InputEvent) -> Bool { handle(event, in: geometry) }
+    var currentTextInputArea: Rect? { isShown ? layer.textInputArea(in: geometry) : nil }
 
     // The rest is the layer's own.
     var placement: LayerPlacement { layer.placement }
     var zIndex: Double { layer.zIndex }
     var clipsToRect: Bool { layer.clipsToRect }
     func update(_ time: FrameTime) { layer.update(time) }
-    func textInputArea(in geometry: LayerGeometry) -> Rect? { layer.textInputArea(in: geometry) }
 }

@@ -7,6 +7,8 @@ struct Surroundings {
     /// Whether everything around the element is enabled.
     var isEnabled: @MainActor () -> Bool = { true }
     let theme: @MainActor () -> Theme
+    let focus: KeyboardFocus
+    var startsFocused = false
 }
 
 /// An element in the live tree, tied to where its model is found. The model's type isn't part of this one, so
@@ -27,6 +29,11 @@ final class Junction {
     private let makeLayer: (@MainActor (Surroundings) -> any PlaceableLayer)?
 
     private let scroll: ScrollState?
+    private let startsFocused: Bool
+
+    private let showsFirstFitting: Bool
+    /// The one child to show, if `showsFirstFitting`. Nil until the width is known.
+    private var fitting: Junction?
 
     private var arrangement: any Arrangement = Border(.zero)  // until `readModel`
     private var host: HostLayer?
@@ -53,6 +60,8 @@ final class Junction {
             readRows = nil
         }
         scroll = element.isScrolling ? ScrollState() : nil
+        startsFocused = element.canStartFocused
+        showsFirstFitting = element.showsFirstFitting
         if let path = element.enabledPath {
             readEnabled = { model()[keyPath: path] }
         } else {
@@ -68,7 +77,10 @@ final class Junction {
     }
 
     /// The children that are there, as far as the arrangement is concerned.
-    private var shownChildren: [Junction] { children.filter(\.isShown) }
+    private var shownChildren: [Junction] { children.filter { $0.isShown && (fitting == nil || $0 === fitting) } }
+
+    /// The layers of this element and those in it, in the order they were described.
+    var hosts: [HostLayer] { (host.map { [$0] } ?? []) + children.flatMap(\.hosts) }
 
     func readModel() {
         isShown = readShown()
@@ -91,13 +103,24 @@ final class Junction {
     // The four steps of `Arrangement`, over the whole tree: up, down, up, down.
 
     func measureWidth() -> Extent {
-        width = arrangement.width(children: shownChildren.map { $0.measureWidth() })
+        fitting = nil
+        let widths = shownChildren.map { $0.measureWidth() }
+        if showsFirstFitting, let first = widths.first {
+            // With more than the first one prefers, that one is shown, so its stretch counts.
+            width = Extent(min: widths.map(\.min).min()!, preferred: first.preferred, stretch: first.stretch)
+        } else {
+            width = arrangement.width(children: widths)
+        }
         return width
     }
 
     func placeX(_ segment: Segment) {
         rect.x = segment.start
         rect.width = segment.length
+        if showsFirstFitting {
+            let versions = shownChildren
+            fitting = versions.first { $0.width.preferred <= rect.width + 0.01 } ?? versions.last
+        }
         let shown = shownChildren
         let parts = arrangement.placeX(in: rect.width, children: shown.map(\.width))
         for (child, part) in zip(shown, parts) {
@@ -124,8 +147,12 @@ final class Junction {
 
     func makeLayers(in outer: Surroundings) -> [any Layer] {
         var around = outer
+        around.startsFocused = outer.startsFocused || startsFocused
         if let readEnabled { around.isEnabled = { outer.isEnabled() && readEnabled() } }
-        if let makeLayer { host = HostLayer(makeLayer(around), modelID: modelID, isEnabled: around.isEnabled) }
+        if let makeLayer { 
+            host = HostLayer(makeLayer(around), modelID: modelID, isEnabled: around.isEnabled,
+                             focus: around.focus, startsFocused: around.startsFocused)
+        }
         let inside = children.flatMap { $0.makeLayers(in: around) }
         let made: [any Layer]
         if let host, readRows != nil || scroll != nil || !inside.isEmpty {
@@ -161,6 +188,8 @@ final class Junction {
             })
             origin = (rect.x, rect.y)
         }
-        for child in children { child.placeLayers(origin: origin, scale: scale, isShown: isShown) }
+        for child in children {
+            child.placeLayers(origin: origin, scale: scale, isShown: isShown && (fitting == nil || child === fitting))
+        }
     }
 }

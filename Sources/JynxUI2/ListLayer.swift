@@ -67,7 +67,7 @@ final class ListLayer<List: ListModel>: PlaceableLayer {
     init(_ context: LayerContext<List>, look: any ListLook) {
         self.context = context
         self.look = look
-        canvas = Canvas(gpu: context.app.gpu)
+        canvas = context.app.canvas
     }
 
     private var list: List { context.model }

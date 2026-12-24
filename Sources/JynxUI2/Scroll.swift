@@ -43,7 +43,7 @@ final class ScrollLayer: PlaceableLayer {
     init(_ app: AppContext, _ state: ScrollState, theme: @escaping @MainActor () -> Theme) {
         self.state = state
         self.theme = theme
-        canvas = Canvas(gpu: app.gpu)
+        canvas = app.canvas
     }
 
     private var maxOffset: Double { max(0, contentHeight - height) }

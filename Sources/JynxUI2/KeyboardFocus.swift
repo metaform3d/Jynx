@@ -1,0 +1,107 @@
+import Jynx
+import Observation
+
+/// Which control in one live UI has the keyboard, and how that changes:
+/// - Tab and Shift-Tab go through the controls in the order they are described, skipping
+///   those that are hidden or disabled.
+/// - A click gives the keyboard to something that edits text, and to nothing else. Clicking
+///   another control takes it away from a control that isn't for text.
+/// - `.startsFocused()` says what has it at first. Without that, nothing does.
+@Observable @MainActor
+final class KeyboardFocus {
+    @ObservationIgnored private(set) weak var current: HostLayer?
+    /// The control to draw a ring around: the current one, if it doesn't show it has the keyboard itself.
+    private(set) var ringed: ObjectIdentifier?
+
+    /// Every control's layer, in order. Set by the layout.
+    @ObservationIgnored var findControls: @MainActor () -> [HostLayer] = { [] }
+    /// Set when the UI is shown.
+    @ObservationIgnored var drawRing: @MainActor (GPUFrame, LayerGeometry) -> Void = { _, _ in }
+    /// Whether the UI has the keyboard, in the app and the window.
+    @ObservationIgnored private var isActive = false
+    @ObservationIgnored private var hasStarted = false
+    @ObservationIgnored private var isShiftDown = false
+
+    /// Whether there is anything to give the keyboard to, now or later: before the first
+    /// layout nothing is shown, but the UI should already have the app's keyboard.
+    var hasControls: Bool { findControls().contains(where: \.layer.acceptsFocus) }
+
+    /// After each layout: takes the keyboard from a control that is now hidden, and gives it to
+    /// the one that starts with it.
+    func layoutChanged() {
+        if let current, !current.isShown { move(to: nil) }
+        guard !hasStarted else { return }
+        hasStarted = true
+        if let first = findControls().first(where: { $0.startsFocused && $0.canTakeFocus }) { move(to: first) }
+    }
+
+    /// The UI is gone from the screen. If it comes back, it starts again.
+    func reset() {
+        move(to: nil)
+        hasStarted = false
+        isShiftDown = false
+    }
+
+    /// The pointer was pressed on `host`.
+    func pressed(on host: HostLayer) {
+        if host.layer.isTextInput {
+            move(to: host)
+        } else if let current, !current.layer.isTextInput {
+            move(to: nil)
+        }
+    }
+
+    func move(to host: HostLayer?) {
+        guard host !== current else { return }
+        let old = current
+        current = host
+        if isActive {
+            _ = old?.sendKeyboard(.focusLost)
+            _ = host?.sendKeyboard(.focusGained)
+        }
+        updateRing()
+    }
+
+    /// A keyboard event for the UI. Returns false if nothing used it.
+    func handle(_ event: InputEvent) -> Bool {
+        switch event {
+        case .focusGained, .focusLost:
+            if case .focusGained = event { isActive = true } else { isActive = false }
+            isShiftDown = false
+            _ = current?.sendKeyboard(event)
+            updateRing()
+            return true
+        case .keyDown(.shiftLeft), .keyDown(.shiftRight): isShiftDown = true
+        case .keyUp(.shiftLeft), .keyUp(.shiftRight): isShiftDown = false
+        default: break
+        }
+        if let current, current.isShown, current.sendKeyboard(event) { return true }
+        guard case .keyDown(.tab) = event else { return false }
+        return moveToNext(backward: isShiftDown)
+    }
+
+    private func moveToNext(backward: Bool) -> Bool {
+        let controls = findControls()
+        let order = backward ? controls.reversed() : controls
+        // Those after the current one, then around from the start.
+        let start = order.firstIndex { $0 === current }.map { $0 + 1 } ?? 0
+        guard let next = (order[start...] + order[..<start]).first(where: \.canTakeFocus) else { return false }
+        move(to: next)
+        return true
+    }
+
+    private func updateRing() {
+        let new = current.flatMap { isActive && !$0.layer.isTextInput ? ObjectIdentifier($0) : nil }
+        if new != ringed { ringed = new }
+    }
+}
+
+extension UIElement {
+    /// The first control in the element that can have the keyboard has it when the UI is first
+    /// shown (for a modal, each time it is shown).
+    public func startsFocused() -> UIElement {
+        var element = UIElement(Border(.zero), [self])
+        element.canStartFocused = true
+        return element
+    }
+}
