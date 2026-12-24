@@ -215,7 +215,7 @@ The first real use: Examples/UIDemo is now a JynxUI2 app. What it needed:
 - **Text fields.** `LineEditor` is the editing logic, a struct with no layer; `TextFieldLayer` draws
   it and feeds it events. Keyboard focus is the app's own, between layers: clicking a field gives
   it the keyboard, and at the start the last field has it.
-- **Themes.** A colour is a key path into `Theme` (`.background(\.surface)`), as other values are
+- **Themes** (colours in layouts have since given way to style sheets). A colour is a key path into `Theme`, as other values are
   key paths into the model, and an app adds its own colours in an extension of `Theme`. A layout
   is told where its theme is: `Layout(model, theme: \.theme, ...)`. Layouts inside it use the same one.
   When the colour itself depends on the model, a model property says which key path to use.
@@ -244,7 +244,7 @@ Examples/UI2CalendarDemo has the same structure, and uses all of this.
 | `DismissButton`, `DismissButtons` | `.dismiss(.cancel)`, `.dismiss(.ok).enable(\.isValid)` |
 | `Choice` | `.choice([("1", 1), ...], selection: \.count)` |
 | `Button` subclasses that draw | A `ButtonFace` struct: `.button(DayFace(day: 5)) { $0.cycle(5) }` |
-| `Circle`, `Rectangle`, `.border` | `.circle`, `.rectangle`, `.border` |
+| `Circle`, `Rectangle`, `.border` | Tags: `fill`, `outline`, and `.empty.tag(.dot)` with a `minSize` |
 | `.frame`, `.align`, `.flex` | `.frame`, `.hAlign` / `.vAlign` / `.centered()`, `.hStretch(2)` |
 | A closure with an index, `{ i < count }` | A subscript in the key path: `.show(\.[hasGoal: 2])` |
 
@@ -334,7 +334,7 @@ In layouts, *2026-12-24*:
   for a sheet without tags, so layouts without them look as before.
 - **Styles are worked out during a layout,** from the outside in, and kept until the next. So a new sheet
   or theme lays out again, where a new theme used to redraw only.
-- **What the layout says goes before the sheet:** `gap:`, `size:` and `color:` still work, for exceptions.
+- **What the layout says goes before the sheet:** `gap:` and `.padding` are for exceptions.
 - **The gap of an untagged stack or grid** is the sheet's `gap`, 8 unless it says otherwise.
 
 Buttons:
@@ -374,7 +374,8 @@ The demos:
 - **Layers are placed where their true edges round to,** however deeply they are nested. Tagged stacks have
   layers, and rounding each from its parent's rounded corner had made some a pixel too large.
 
-To decide: which of `theme:`, `color:`, `size:`, `.background`, `.border`, `.rectangle` and `.circle` stay.
+Then `color:`, `size:`, `.background`, `.border`, `.rectangle` and `.circle` went, so there is one way to
+give something a look. `theme:` stays, for a layout without a sheet of its own; so do `gap:` and `.padding`.
 
 ## Open
 

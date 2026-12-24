@@ -30,6 +30,8 @@ extension StyleTag {
     public static let list = StyleTag("list")
     /// As wide as its `minSize`.
     public static let scrollBar = StyleTag("scrollBar")
+    /// A thin line between things.
+    public static let divider = StyleTag("divider")
     /// Around the control that has the keyboard. Its outline is outside the control.
     public static let focusRing = StyleTag("focusRing")
 }
@@ -137,6 +139,7 @@ extension StyleSheet {
         }
         add(.confirm) { $0.fill = theme.accent; $0.outline = nil; $0.text.color = theme.onAccent }
         add(.list) { _ in }
+        add(.divider) { $0.minSize.height = 1; $0.fill = theme.divider }
         add(.scrollBar) { $0.minSize.width = 4; $0.fill = theme.mutedText.opacity(0.45); $0.cornerRadius = .infinity }
         add(.focusRing) { $0.outline = Outline(theme.focusRing, width: 2); $0.cornerRadius = theme.cornerRadius + 2 }
 

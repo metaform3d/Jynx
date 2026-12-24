@@ -79,11 +79,6 @@ import Testing
         #expect(r.x == 80)
     }
 
-    @Test func aBorderTakesNoSpaceAndCoversTheElement() {
-        let root = arranged(.hStack(alignment: .start, [box(20, 10).border()]), 100, 50)
-        #expect(root.children[0].children.map(\.rect) == Array(repeating: Rect(x: 0, y: 0, width: 20, height: 10), count: 2))
-    }
-
     @Test func shrinksOnlyAsMuchAsItMust() {
         let layout = Layout(TestModel(), box(100, 10))
         func width(_ space: Double) -> Double {

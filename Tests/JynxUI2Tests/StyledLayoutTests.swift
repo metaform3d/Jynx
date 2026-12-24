@@ -71,12 +71,10 @@ private final class StyledModel {
 
     @Test func textSizePassesDownToText() {
         func height(_ element: UIElement<StyledModel>) -> Double { arranged(.vStack([element])).root.children[0].rect.height }
-        let large = height(.text("a", size: 20))
+        let large = height(.text("a", .title))
         #expect(large > height(.text("a")))
-        #expect(height(.text("a", .title)) == large)
         #expect(height(.vStack(.title, [.hStack([.text(\.title)])])) == large)
         #expect(height(.vStack(.title, [.layout(Layout(model, .text("a")))])) == large)
-        #expect(height(.vStack(.title, [.text("a", size: 14)])) == height(.text("a")))
     }
 
     @Test func aTagThatDependsOnTheModel() {

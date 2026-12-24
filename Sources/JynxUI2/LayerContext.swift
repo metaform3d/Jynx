@@ -24,12 +24,9 @@ public struct LayerContext<Model: AnyObject & Observable> {
 
     /// The element's style now: from its tags, the states of the elements around it, and
     /// `states`, the layer's own. For drawing: read there, a change redraws the layer.
-    /// `textColor` is one from the layout, which goes before the tags' but not the states'.
-    public func style(_ states: [StyleTag] = [], textColor: Color? = nil) -> Style {
-        var style = layoutStyle()
-        if let textColor { style.text.color = textColor }
+    public func style(_ states: [StyleTag] = []) -> Style {
         let all = outerStates() + states
-        return sheet().style(style, in: isEnabled() ? all : all.filter { $0 != .hovered } + [.disabled])
+        return sheet().style(layoutStyle(), in: isEnabled() ? all : all.filter { $0 != .hovered } + [.disabled])
     }
 
     /// What a look draws with, for a layer in these states.

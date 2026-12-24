@@ -74,31 +74,23 @@ public final class TextLayer: PlaceableLayer, CachedDrawing {
 }
 
 extension UIElement {
-    /// Text. How it looks comes from its tags, `.text("Tasks", .title)`, or from the element
-    /// around it; `size` and `color` (one of the theme's) go before both.
-    public static func text(_ text: String, _ tags: StyleTag..., size: Double? = nil, color: KeyPath<Theme, Color>? = nil) -> UIElement {
-        self.text({ _ in text }, size) { _ in color }.tagged(tags.map { ($0, nil) })
+    /// Text. How it looks comes from its tags, `.text("Tasks", .title)`, and from the element
+    /// around it.
+    public static func text(_ text: String, _ tags: StyleTag...) -> UIElement {
+        self.text { _ in text }.tagged(tags.map { ($0, nil) })
     }
 
-    /// Text from the model. The UI is laid out again when it changes.
-    public static func text(_ path: KeyPath<Model, String>, _ tags: StyleTag..., size: Double? = nil, color: KeyPath<Theme, Color>? = nil) -> UIElement {
-        text({ $0[keyPath: path] }, size) { _ in color }.tagged(tags.map { ($0, nil) })
+    /// Text from the model. The UI is laid out again when it changes. For a look that depends on
+    /// the model too, use `.tag(.finished, when: \.isDone)`.
+    public static func text(_ path: KeyPath<Model, String>, _ tags: StyleTag...) -> UIElement {
+        text { $0[keyPath: path] }.tagged(tags.map { ($0, nil) })
     }
 
-    /// Text whose colour depends on the model, which says which of the theme's to use:
-    ///
-    ///     extension Task { var titleColor: KeyPath<Theme, Color> { isDone ? \.mutedText : \.text } }
-    ///     ... .text(\.title, color: \.titleColor)
-    public static func text(_ path: KeyPath<Model, String>, size: Double? = nil, color: KeyPath<Model, KeyPath<Theme, Color>>) -> UIElement {
-        text({ $0[keyPath: path] }, size) { $0[keyPath: color] }
-    }
-
-    private static func text(_ text: @escaping @MainActor (Model) -> String, _ size: Double?,
-                             _ color: @escaping @MainActor (Model) -> KeyPath<Theme, Color>?) -> UIElement {
-        func flow(_ model: Model, _ style: TextStyle) -> TextFlow { TextFlow(text(model), font: style.font, size: size ?? style.size) }
+    private static func text(_ text: @escaping @MainActor (Model) -> String) -> UIElement {
+        func flow(_ model: Model, _ style: TextStyle) -> TextFlow { TextFlow(text(model), font: style.font, size: style.size) }
         return UIElement(reading: { flow($0, $1.text) }) { context in
             TextLayer({ flow(context.model, context.layoutStyle().text) }, color: {
-                let style = context.style(textColor: color(context.model).map { context.theme()[keyPath: $0] })
+                let style = context.style()
                 return style.dimmed(style.text.color)
             })
         }

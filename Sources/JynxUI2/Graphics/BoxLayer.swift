@@ -33,3 +33,12 @@ extension SharedCanvas {
         }
     }
 }
+
+extension UIElement {
+    /// A thin line across a column: the tag `.divider`.
+    public static func hDivider() -> UIElement {
+        UIElement(.divider, Box(width: Extent(min: 0, stretch: Stretch()), height: Extent(min: 0))) { context in
+            BoxLayer { context.style() }
+        }
+    }
+}

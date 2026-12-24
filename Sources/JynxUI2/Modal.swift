@@ -4,10 +4,10 @@ extension AppContext {
     /// Registers a layout as a modal, without showing it. It fills the app's area, so put
     /// what it shows in the middle with `centered()`:
     ///
-    ///     context.addModalLayer("delete", Layout(model, .vStack([
+    ///     context.addModalLayer("delete", Layout(model, style: sheet, .vStack(.dialog, [
     ///         .text("Delete everything?"),
     ///         .hStack([.dismiss(.cancel), .dismiss(.ok)]),
-    ///     ]).padding(20).background(\.surface, cornerRadius: 12).centered()))
+    ///     ]).centered()))
     ///     ...
     ///     context.showModalLayer("delete") { result in if result == .ok { model.clear() } }
     ///
