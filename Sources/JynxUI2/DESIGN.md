@@ -237,13 +237,34 @@ Decided:
   was closed. What that means is up to whoever showed it, so a form edits a draft model, copied
   back on `.ok`.
 - **`ButtonFace` is a struct, not a closure,** as with looks: a style has a name and can be reused.
-- **All layers in an app draw with one `Canvas`** (`context.canvas`). With one each, 700 controls
-  would take about 3 GB, as every `Canvas` has its own 4 MB of glyphs. A layer for every control
-  still means a render pass for each: 380 controls ran at 60 frames a second in a release build,
-  and about 15 in a debug one.
+
+## Step 11: how layers draw
+
+*2026-12-23*
+
+`Layer` now inherits from `Drawing`, and a layer picks a way of drawing by conforming to its protocol:
+
+| Protocol | What `draw` gets | Cost |
+|---|---|---|
+| `SharedDrawing` | A `SharedCanvas`, in the layer's coordinates | A share of one render pass |
+| `PassDrawing` | The `GPUFrame` | Its own render passes, and splits the shared ones around it |
+
+- **The strategy is an enum holding the function to call,** which each protocol fills in. So what a
+  layer says it does and what it does can't differ, and no context has to allow everything.
+- **A `SharedCanvas` can only draw.** It is the half of `Canvas` without `render`, the GPU, or a way
+  to replace the transform. Whatever a layer does to the transform and clip ends with its `draw`.
+- **Groups are taken apart.** A group, or a `HostLayer`, returns its parts (`.parts`), so controls
+  share a pass however deeply their layouts are nested.
+- **Sharing goes by drawing order,** not by equal `zIndex`. Only a `PassDrawing`, or a modal's fade
+  or blur, splits a run.
+
+Measured with 403 layers in UI2CalendarDemo (release, per frame): 14.4 ms before, 6.0 ms after.
+Of the 6.0, 2.7 is building shapes and text, which is what caching them could save, and most of
+the rest is going through the layers and working out where they are, which it wouldn't.
 
 ## Open
 
+- Cached drawing: keep a layer's shapes until something it read changes.
 - Scrolling to a control that Tab reaches outside the visible part.
 - Reordering and deleting list rows with the keyboard.
 - The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.

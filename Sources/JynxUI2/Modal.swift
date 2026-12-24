@@ -62,7 +62,7 @@ final class ModalLayoutLayer: Layer {
     }
 
     func hitTest(x: Double, y: Double, in geometry: LayerGeometry) -> Bool { layer.hitTest(x: x, y: y, in: geometry) }
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) { layer.draw(frame, in: geometry) }
+    var drawing: DrawStrategy { layer.drawing }
     func textInputArea(in geometry: LayerGeometry) -> Rect? { layer.textInputArea(in: geometry) }
 }
 
@@ -79,7 +79,7 @@ public struct DismissFace<Model: AnyObject & Observable>: ButtonFace {
     public var width: Extent { Extent(min: diameter) }
     public var height: Extent { Extent(min: diameter) }
 
-    public func draw(_ model: Model, _ state: ControlState, in bounds: Rect, on canvas: Canvas) {
+    public func draw(_ model: Model, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         let theme = state.theme, isOK = result == .ok
         let x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2, r = diameter / 2
         canvas.fillCircle(x: x, y: y, radius: r, color: state.shaded(isOK ? theme.accent : theme.control))

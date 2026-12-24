@@ -8,8 +8,8 @@ public protocol ListLook {
     var gripWidth: Double { get }
     /// Width of the space for the delete marks, right of the rows.
     var deleteWidth: Double { get }
-    func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: Canvas)
-    func drawDelete(_ state: ControlState, in bounds: Rect, on canvas: Canvas)
+    func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
+    func drawDelete(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
 }
 
 /// Three short lines for a grip, and an X to delete.
@@ -19,14 +19,14 @@ public struct PlainListLook: ListLook {
 
     public init() {}
 
-    public func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: Canvas) {
+    public func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         let y = bounds.y + bounds.height / 2
         for dy in [-4.0, 0, 4] {
             canvas.drawLine(x0: bounds.x + 4, y0: y + dy, x1: bounds.x + 16, y1: y + dy, color: color(state), lineWidth: 1.5)
         }
     }
 
-    public func drawDelete(_ state: ControlState, in bounds: Rect, on canvas: Canvas) {
+    public func drawDelete(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         let x = bounds.maxX - 10, y = bounds.y + bounds.height / 2, r = 4.5
         canvas.drawLine(x0: x - r, y0: y - r, x1: x + r, y1: y + r, color: color(state), lineWidth: 1.5)
         canvas.drawLine(x0: x - r, y0: y + r, x1: x + r, y1: y - r, color: color(state), lineWidth: 1.5)
@@ -52,7 +52,7 @@ enum ListDrag {
 /// The layer behind a list's rows: draws the grips and delete marks beside them, and asks the
 /// list for the changes. It takes the pointer only there.
 @Observable @MainActor
-final class ListLayer<List: ListModel>: PlaceableLayer {
+final class ListLayer<List: ListModel>: PlaceableLayer, SharedDrawing {
     var placement = LayerPlacement.fill
     private var width = 0.0
     /// As of the last layout.
@@ -62,12 +62,10 @@ final class ListLayer<List: ListModel>: PlaceableLayer {
     private var click = ClickTracker()
     @ObservationIgnored private let context: LayerContext<List>
     @ObservationIgnored private let look: any ListLook
-    @ObservationIgnored private let canvas: Canvas
 
     init(_ context: LayerContext<List>, look: any ListLook) {
         self.context = context
         self.look = look
-        canvas = context.app.canvas
     }
 
     private var list: List { context.model }
@@ -136,17 +134,16 @@ final class ListLayer<List: ListModel>: PlaceableLayer {
         if target != index { list.move(item, to: target) }
     }
 
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
+    func draw(_ target: SharedDrawContext) {
         let behaviors = list.behaviors
         guard !behaviors.isEmpty else { return }
-        canvas.draw(frame, in: geometry) { _ in
-            for (item, rect) in rows {
-                if behaviors.contains(.move) {
-                    look.drawGrip(context.state(isPressed: dragged === item), in: gripRect(rect), on: canvas)
-                }
-                if behaviors.contains(.delete) {
-                    look.drawDelete(context.state(isPressed: click.isPressed && deleting === item), in: deleteRect(rect), on: canvas)
-                }
+        let canvas = target.canvas
+        for (item, rect) in rows {
+            if behaviors.contains(.move) {
+                look.drawGrip(context.state(isPressed: dragged === item), in: gripRect(rect), on: canvas)
+            }
+            if behaviors.contains(.delete) {
+                look.drawDelete(context.state(isPressed: click.isPressed && deleting === item), in: deleteRect(rect), on: canvas)
             }
         }
     }

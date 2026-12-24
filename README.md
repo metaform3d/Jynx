@@ -330,15 +330,34 @@ LayerPlacement(
 ```
 
 On a 600 x 400 window its rect is 100 x 100 pixels at (480, 280), and its coordinates run from
-(−500, −500) to (500, 500). Clicks outside the rect go to the layers below. `draw(_:in:)` gets the
-layer's `LayerGeometry` (rect, `transform` from its units to pixels, `pixelRect` for a scissor).
+(−500, −500) to (500, 500). Clicks outside the rect go to the layers below. What `draw` gets includes
+the layer's `LayerGeometry` (rect, `transform` from its units to pixels, `pixelRect` for a scissor).
 
-A layer whose `clipsToRect` is true has its drawing cut to its rect: while it draws, the frame's
-`clipRect` is set to it, and every render pass it records is limited to it, whatever scissor
-rects it sets (clears still fill the whole frame, so a clipped layer shouldn't clear). Layers
+A layer whose `clipsToRect` is true has its drawing cut to its rect. In render passes of
+its own that holds whatever scissor rects it sets, but clears still fill the whole frame, so a
+clipped layer shouldn't clear. Layers
 don't clip by default; `UILayer` and `SpriteLayer` do. `context.geometry(of:)` gives any
 layer's geometry, for converting between layers. A `UILayer` lays its nodes out in its rect, in
 points (`UILayer(context:placement:)`).
+
+### How a layer draws
+
+A layer also conforms to a protocol for how it draws, and writes its `draw`:
+
+```swift
+final class Dot: Layer, SharedDrawing {
+    func draw(_ target: SharedDrawContext) {
+        target.canvas.fillCircle(x: 20, y: 20, radius: 10, color: .white)
+    }
+}
+```
+
+- **`SharedDrawing`** draws shapes, text and images on a canvas, in the layer's coordinates.
+  Neighbours in the drawing order that share are drawn in one render pass, which makes many small layers cheap.
+- **`PassDrawing`** gets the `GPUFrame`, and records render passes of its own: for custom
+  pipelines, depth or offscreen targets.
+
+A layer that only passes on other drawing returns a `DrawStrategy` from `drawing` instead.
 
 ### Grouping layers
 

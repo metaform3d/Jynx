@@ -12,26 +12,14 @@ import JynxGPU
 /// Coordinates are target pixels (the same as `PointerEvent`), origin top-left, y down,
 /// changed by `translate`, `scale` and `rotate`. Edges are anti-aliased. Later drawing goes
 /// on top of earlier drawing. Works in passes with or without a depth buffer (it ignores depth).
-public final class Canvas {
-    public let gpu: GPUContext
+public final class Canvas: SharedCanvas {
+    public var gpu: GPUContext { gpuContext }
 
     /// Current transform from canvas coordinates to target pixels.
-    public var transform = Transform2D.identity
-    /// Current clip rectangle in target pixels, if any.
-    public private(set) var clipRect: Rect?
-    private var stack: [(Transform2D, Rect?)] = []
-
-    // Recording.
-    private var mesh = Mesh()
-    private struct Batch {
-        let texture: GPUTexture
-        let filter: TextureFilter
-        let scissor: PixelRect?
-        let firstIndex: Int
-        var indexCount: Int
+    public override var transform: Transform2D {
+        get { super.transform }
+        set { super.transform = newValue }
     }
-    private var batches: [Batch] = []
-    private let atlas: GlyphAtlas
 
     // GPU resources.
     private let sampler: Sampler
@@ -61,13 +49,139 @@ public final class Canvas {
     private var keepAlive: [AnyObject] = []
 
     public init(gpu: GPUContext) {
-        self.gpu = gpu
-        atlas = GlyphAtlas(gpu: gpu)
         sampler = gpu.makeSampler(SamplerDescriptor(magFilter: .linear, minFilter: .linear))
         nearestSampler = gpu.makeSampler(SamplerDescriptor(magFilter: .nearest, minFilter: .nearest))
         uniforms = gpu.makeBuffer(size: 16, usage: [.uniform, .copyDst], label: "canvas uniforms")
         vertexBuffer = gpu.makeBuffer(size: 1 << 16, usage: [.vertex, .copyDst], label: "canvas vertices")
         indexBuffer = gpu.makeBuffer(size: 1 << 15, usage: [.index, .copyDst], label: "canvas indices")
+        super.init(gpuContext: gpu)
+    }
+
+    /// Whether anything has been drawn since the last `render`.
+    package var hasRecording: Bool { !batches.isEmpty }
+
+    // MARK: Rendering
+
+    /// Draws everything recorded since the last `render`, then starts a new recording.
+    public func render(in pass: RenderPass) {
+        defer {
+            mesh.removeAll()
+            batches.removeAll(keepingCapacity: true)
+        }
+        if gpu.frameIndex != frame {
+            frame = gpu.frameIndex
+            vertexOffset = 0
+            indexOffset = 0
+            keepAlive.removeAll()
+        }
+        let drawn = batches.filter { $0.indexCount > 0 && $0.scissor.map { $0.width > 0 && $0.height > 0 } ?? true }
+        guard !drawn.isEmpty else { return }
+
+        // Upload, growing the buffers if needed.
+        let vertexBytes = mesh.vertices.count * MemoryLayout<CanvasVertex>.stride
+        let indexBytes = mesh.indices.count * 4
+        if vertexOffset + vertexBytes > vertexBuffer.size {
+            keepAlive.append(vertexBuffer)
+            vertexBuffer = gpu.makeBuffer(size: max(vertexBuffer.size * 2, vertexBytes * 2), usage: [.vertex, .copyDst], label: "canvas vertices")
+            vertexOffset = 0
+        }
+        if indexOffset + indexBytes > indexBuffer.size {
+            keepAlive.append(indexBuffer)
+            indexBuffer = gpu.makeBuffer(size: max(indexBuffer.size * 2, indexBytes * 2), usage: [.index, .copyDst], label: "canvas indices")
+            indexOffset = 0
+        }
+        mesh.vertices.withUnsafeBytes { gpu.write(bytes: $0, to: vertexBuffer, offset: vertexOffset) }
+        mesh.indices.withUnsafeBytes { gpu.write(bytes: $0, to: indexBuffer, offset: indexOffset) }
+        gpu.write([Float(pass.width), Float(pass.height), 0, 0], to: uniforms)
+
+        let variant = pass.hasDepth ? 1 : 0
+        let pipeline = self.pipeline(variant)
+        pass.setPipeline(pipeline)
+        pass.setBindGroup(0, uniformGroups[variant]!)
+        pass.setVertexBuffer(0, vertexBuffer, offset: vertexOffset)
+        pass.setIndexBuffer(indexBuffer, format: .uint32)
+        let full = PixelRect(x: 0, y: 0, width: pass.width, height: pass.height)
+        var scissor: PixelRect? = nil
+        var bound: (texture: GPUTexture, filter: TextureFilter)? = nil
+        for batch in drawn {
+            if bound?.texture !== batch.texture || bound?.filter != batch.filter {
+                pass.setBindGroup(1, textureGroup(batch.texture, filter: batch.filter, variant: variant, pipeline: pipeline))
+                bound = (batch.texture, batch.filter)
+                keepAlive.append(batch.texture)
+            }
+            if batch.scissor != scissor {
+                pass.setScissorRect(batch.scissor ?? full)
+                scissor = batch.scissor
+            }
+            pass.drawIndexed(indexCount: batch.indexCount, firstIndex: indexOffset / 4 + batch.firstIndex)
+        }
+        if scissor != nil { pass.setScissorRect(full) }  // leave the pass unclipped for whatever comes next
+        vertexOffset += vertexBytes
+        indexOffset += indexBytes
+    }
+
+    private func pipeline(_ variant: Int) -> RenderPipeline {
+        if let pipeline = pipelines[variant] { return pipeline }
+        let pipeline = gpu.makeRenderPipeline(RenderPipelineDescriptor(
+            label: "canvas",
+            module: gpu.makeShaderModule(.canvas, label: "canvas"),
+            vertexBuffers: [VertexBufferLayout(stride: MemoryLayout<CanvasVertex>.stride, attributes: [
+                VertexAttribute(format: .float32x2, offset: 0, location: 0),
+                VertexAttribute(format: .float32x2, offset: 8, location: 1),
+                VertexAttribute(format: .unorm8x4, offset: 16, location: 2),
+                VertexAttribute(format: .unorm8x4, offset: 20, location: 3),
+            ])],
+            colorFormat: gpu.surfaceFormat,
+            depth: variant == 1 ? DepthState(compare: .always, write: false) : nil,
+            blend: .premultipliedAlpha
+        ))
+        pipelines[variant] = pipeline
+        // Each pipeline has its own bind group layouts (derived from the shader), so its own groups.
+        uniformGroups[variant] = gpu.makeBindGroup(pipeline: pipeline, group: 0, entries: [.buffer(0, uniforms)])
+        return pipeline
+    }
+
+    private func textureGroup(_ texture: GPUTexture, filter: TextureFilter, variant: Int, pipeline: RenderPipeline) -> BindGroup {
+        let id = TextureKey(texture: ObjectIdentifier(texture), filter: filter)
+        if let cached = textureGroups[variant][id], cached.texture === texture { return cached.group }
+        if textureGroups[variant].count > 64 {
+            textureGroups[variant] = textureGroups[variant].filter { $0.value.texture != nil }  // textures since freed
+        }
+        let group = gpu.makeBindGroup(pipeline: pipeline, group: 1,
+                                      entries: [.texture(0, texture), .sampler(1, filter == .nearest ? nearestSampler : sampler)])
+        textureGroups[variant][id] = TextureGroup(texture: texture, group: group)
+        return group
+    }
+}
+
+/// The drawing half of a `Canvas`: shapes, paths, images and text, with a transform and a clip.
+/// It records; showing the result is up to whoever owns the canvas, so what is given one of
+/// these can only draw. See `Canvas` for coordinates and order.
+public class SharedCanvas {
+    fileprivate let gpuContext: GPUContext
+
+    /// Current transform from canvas coordinates to target pixels. Change it with `translate`,
+    /// `scale`, `rotate` and `apply`.
+    public fileprivate(set) var transform = Transform2D.identity
+    /// Current clip rectangle in target pixels, if any.
+    public private(set) var clipRect: Rect?
+    private var stack: [(Transform2D, Rect?)] = []
+
+    // Recording.
+    fileprivate var mesh = Mesh()
+    fileprivate struct Batch {
+        let texture: GPUTexture
+        let filter: TextureFilter
+        let scissor: PixelRect?
+        let firstIndex: Int
+        var indexCount: Int
+    }
+    fileprivate var batches: [Batch] = []
+    private let atlas: GlyphAtlas
+
+    fileprivate init(gpuContext: GPUContext) {
+        self.gpuContext = gpuContext
+        atlas = GlyphAtlas(gpu: gpuContext)
     }
 
     // MARK: State
@@ -100,6 +214,11 @@ public final class Canvas {
 
     public func scale(_ s: Double) {
         scale(x: s, y: s)
+    }
+
+    /// Applies `t` before the current transform.
+    public func apply(_ t: Transform2D) {
+        transform = transform.concatenating(t)
     }
 
     /// Rotates clockwise on screen by `radians`.
@@ -233,7 +352,7 @@ public final class Canvas {
 
     /// A texture for `drawImage` from RGBA pixels (4 bytes each, straight alpha, rows top to bottom).
     public func makeImage(width: Int, height: Int, rgba: [UInt8], label: String = "image") -> GPUTexture {
-        gpu.makeImage(Image(width: width, height: height, rgba: rgba), label: label)
+        gpuContext.makeImage(Image(width: width, height: height, rgba: rgba), label: label)
     }
 
     // MARK: Text
@@ -341,97 +460,15 @@ public final class Canvas {
         batches[batches.count - 1].indexCount = mesh.indices.count - batches[batches.count - 1].firstIndex
     }
 
-    // MARK: Rendering
-
-    /// Draws everything recorded since the last `render`, then starts a new recording.
-    public func render(in pass: RenderPass) {
-        defer {
-            mesh.removeAll()
-            batches.removeAll(keepingCapacity: true)
-        }
-        if gpu.frameIndex != frame {
-            frame = gpu.frameIndex
-            vertexOffset = 0
-            indexOffset = 0
-            keepAlive.removeAll()
-        }
-        let drawn = batches.filter { $0.indexCount > 0 && $0.scissor.map { $0.width > 0 && $0.height > 0 } ?? true }
-        guard !drawn.isEmpty else { return }
-
-        // Upload, growing the buffers if needed.
-        let vertexBytes = mesh.vertices.count * MemoryLayout<CanvasVertex>.stride
-        let indexBytes = mesh.indices.count * 4
-        if vertexOffset + vertexBytes > vertexBuffer.size {
-            keepAlive.append(vertexBuffer)
-            vertexBuffer = gpu.makeBuffer(size: max(vertexBuffer.size * 2, vertexBytes * 2), usage: [.vertex, .copyDst], label: "canvas vertices")
-            vertexOffset = 0
-        }
-        if indexOffset + indexBytes > indexBuffer.size {
-            keepAlive.append(indexBuffer)
-            indexBuffer = gpu.makeBuffer(size: max(indexBuffer.size * 2, indexBytes * 2), usage: [.index, .copyDst], label: "canvas indices")
-            indexOffset = 0
-        }
-        mesh.vertices.withUnsafeBytes { gpu.write(bytes: $0, to: vertexBuffer, offset: vertexOffset) }
-        mesh.indices.withUnsafeBytes { gpu.write(bytes: $0, to: indexBuffer, offset: indexOffset) }
-        gpu.write([Float(pass.width), Float(pass.height), 0, 0], to: uniforms)
-
-        let variant = pass.hasDepth ? 1 : 0
-        let pipeline = self.pipeline(variant)
-        pass.setPipeline(pipeline)
-        pass.setBindGroup(0, uniformGroups[variant]!)
-        pass.setVertexBuffer(0, vertexBuffer, offset: vertexOffset)
-        pass.setIndexBuffer(indexBuffer, format: .uint32)
-        let full = PixelRect(x: 0, y: 0, width: pass.width, height: pass.height)
-        var scissor: PixelRect? = nil
-        var bound: (texture: GPUTexture, filter: TextureFilter)? = nil
-        for batch in drawn {
-            if bound?.texture !== batch.texture || bound?.filter != batch.filter {
-                pass.setBindGroup(1, textureGroup(batch.texture, filter: batch.filter, variant: variant, pipeline: pipeline))
-                bound = (batch.texture, batch.filter)
-                keepAlive.append(batch.texture)
-            }
-            if batch.scissor != scissor {
-                pass.setScissorRect(batch.scissor ?? full)
-                scissor = batch.scissor
-            }
-            pass.drawIndexed(indexCount: batch.indexCount, firstIndex: indexOffset / 4 + batch.firstIndex)
-        }
-        if scissor != nil { pass.setScissorRect(full) }  // leave the pass unclipped for whatever comes next
-        vertexOffset += vertexBytes
-        indexOffset += indexBytes
-    }
-
-    private func pipeline(_ variant: Int) -> RenderPipeline {
-        if let pipeline = pipelines[variant] { return pipeline }
-        let pipeline = gpu.makeRenderPipeline(RenderPipelineDescriptor(
-            label: "canvas",
-            module: gpu.makeShaderModule(.canvas, label: "canvas"),
-            vertexBuffers: [VertexBufferLayout(stride: MemoryLayout<CanvasVertex>.stride, attributes: [
-                VertexAttribute(format: .float32x2, offset: 0, location: 0),
-                VertexAttribute(format: .float32x2, offset: 8, location: 1),
-                VertexAttribute(format: .unorm8x4, offset: 16, location: 2),
-                VertexAttribute(format: .unorm8x4, offset: 20, location: 3),
-            ])],
-            colorFormat: gpu.surfaceFormat,
-            depth: variant == 1 ? DepthState(compare: .always, write: false) : nil,
-            blend: .premultipliedAlpha
-        ))
-        pipelines[variant] = pipeline
-        // Each pipeline has its own bind group layouts (derived from the shader), so its own groups.
-        uniformGroups[variant] = gpu.makeBindGroup(pipeline: pipeline, group: 0, entries: [.buffer(0, uniforms)])
-        return pipeline
-    }
-
-    private func textureGroup(_ texture: GPUTexture, filter: TextureFilter, variant: Int, pipeline: RenderPipeline) -> BindGroup {
-        let id = TextureKey(texture: ObjectIdentifier(texture), filter: filter)
-        if let cached = textureGroups[variant][id], cached.texture === texture { return cached.group }
-        if textureGroups[variant].count > 64 {
-            textureGroups[variant] = textureGroups[variant].filter { $0.value.texture != nil }  // textures since freed
-        }
-        let group = gpu.makeBindGroup(pipeline: pipeline, group: 1,
-                                      entries: [.texture(0, texture), .sampler(1, filter == .nearest ? nearestSampler : sampler)])
-        textureGroups[variant][id] = TextureGroup(texture: texture, group: group)
-        return group
+    /// Runs `draw` with the given transform and clip. Whatever it does with `save` and
+    /// `restore`, the state after is as before.
+    package func record(transform: Transform2D, clip: PixelRect?, _ draw: () -> Void) {
+        let old = (self.transform, clipRect, stack)
+        self.transform = transform
+        clipRect = clip.map { Rect(x: Double($0.x), y: Double($0.y), width: Double($0.width), height: Double($0.height)) }
+        stack = []
+        draw()
+        (self.transform, clipRect, stack) = old
     }
 }
 

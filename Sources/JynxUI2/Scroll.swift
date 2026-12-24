@@ -32,18 +32,16 @@ struct ScrollArrangement: Arrangement {
 
 /// The layer behind scrolling content: takes the wheel, and shows a bar.
 @Observable @MainActor
-final class ScrollLayer: PlaceableLayer {
+final class ScrollLayer: PlaceableLayer, SharedDrawing {
     var placement = LayerPlacement.fill
     private var height = 0.0
     private var contentHeight = 0.0
     @ObservationIgnored private let state: ScrollState
     @ObservationIgnored private let theme: @MainActor () -> Theme
-    @ObservationIgnored private let canvas: Canvas
 
-    init(_ app: AppContext, _ state: ScrollState, theme: @escaping @MainActor () -> Theme) {
+    init(_ state: ScrollState, theme: @escaping @MainActor () -> Theme) {
         self.state = state
         self.theme = theme
-        canvas = app.canvas
     }
 
     private var maxOffset: Double { max(0, contentHeight - height) }
@@ -65,13 +63,12 @@ final class ScrollLayer: PlaceableLayer {
         return true
     }
 
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
+    func draw(_ target: SharedDrawContext) {
         guard maxOffset > 0, height > 0 else { return }
         let length = max(24, height * height / contentHeight)
         let y = (height - length) * min(1, state.offset / maxOffset)
-        canvas.draw(frame, in: geometry) { bounds in
-            canvas.fillRoundedRect(x: bounds.maxX - 5, y: y, width: 4, height: length, radius: 2, color: theme().mutedText.opacity(0.45))
-        }
+        let canvas = target.canvas, bounds = target.bounds
+        canvas.fillRoundedRect(x: bounds.maxX - 5, y: y, width: 4, height: length, radius: 2, color: theme().mutedText.opacity(0.45))
     }
 }
 

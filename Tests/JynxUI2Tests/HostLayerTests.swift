@@ -7,7 +7,7 @@ final class RecordingLayer: PlaceableLayer {
     var placement = LayerPlacement.fill
     var log: [String] = []
     var acceptsFocus: Bool { true }
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {}
+    var drawing: DrawStrategy { .nothing }
     func handle(_ event: InputEvent) -> Bool {
         switch event {
         case .pointerDown: log.append("down")

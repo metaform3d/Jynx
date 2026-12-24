@@ -106,9 +106,11 @@ public final class GroupLayer: Layer {
         for layer in stack.all { layer.update(time) }
     }
 
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        let stack = placed(geometry)
-        stack.draw(stack.all[...], into: frame, geometries: stack.geometries())
+    public var drawing: DrawStrategy {
+        .parts { geometry in
+            let stack = self.placed(geometry)
+            return stack.parts(stack.all[...], stack.geometries())
+        }
     }
 
     public func textInputArea(in geometry: LayerGeometry) -> Rect? {

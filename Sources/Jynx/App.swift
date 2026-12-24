@@ -20,10 +20,8 @@ public final class AppContext {
     public internal(set) var width: Int { didSet { syncRouterSize() } }
     public internal(set) var height: Int { didSet { syncRouterSize() } }
 
-    /// A canvas for the app's layers to share. Each `Canvas` has textures and pipelines of its
-    /// own (over 4 MB), so an app with a layer for every control needs to share one. A layer
-    /// using it draws and calls `render` within its `draw`, leaving nothing for the next one.
-    public private(set) lazy var canvas = Canvas(gpu: gpu)
+    /// What layers that share render passes draw on.
+    private(set) lazy var canvas = Canvas(gpu: gpu)
 
     let router = LayerRouter()
     let modals = ModalStack()
@@ -142,7 +140,7 @@ extension App {
 
 /// An app plus its layers, as one `Layer`: what the window runs, and what an `AppView` embeds.
 @MainActor
-public final class AppLayer<A: AppContent>: Layer {
+public final class AppLayer<A: AppContent>: Layer, PassDrawing {
     public let context: AppContext
     /// The app's current state.
     public private(set) var app: A
@@ -179,7 +177,11 @@ public final class AppLayer<A: AppContent>: Layer {
         for layer in router.modals { layer.update(time) }
     }
 
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
+    public func draw(_ target: PassDrawContext) {
+        draw(target.frame)
+    }
+
+    private func draw(_ frame: GPUFrame) {
         let router = context.router, modals = context.modals
         let geometries = router.geometries()
         let layers = router.all
@@ -189,23 +191,27 @@ public final class AppLayer<A: AppContent>: Layer {
             let cut = firstModal + blurring
             let source = backdrop.sourceTarget(width: frame.width, height: frame.height)
             let behind = frame.offscreen(source)
-            drawLayers(layers[..<cut], into: behind, geometries: geometries, rect: geometry.rect)
+            drawLayers(layers[..<cut], into: behind, geometries: geometries)
             backdrop.drawBlurred(source, into: frame, amount: modals.shown[blurring].appearance)
-            drawLayers(layers[cut...], into: frame, geometries: geometries, rect: geometry.rect)
+            drawLayers(layers[cut...], into: frame, geometries: geometries)
         } else {
-            drawLayers(layers[...], into: frame, geometries: geometries, rect: geometry.rect)
+            drawLayers(layers[...], into: frame, geometries: geometries)
         }
     }
 
     /// Draws `layers` in order, with a fade under each modal that has one.
     private func drawLayers(_ layers: ArraySlice<any Layer>, into frame: GPUFrame,
-                            geometries: [ObjectIdentifier: LayerGeometry], rect: Rect) {
+                            geometries: [ObjectIdentifier: LayerGeometry]) {
         let modals = context.modals
-        context.router.draw(layers, into: frame, geometries: geometries) { layer in
+        let sequence = DrawSequence(frame, canvas: context.canvas)
+        for (layer, part) in zip(layers, context.router.parts(layers, geometries)) {
             if let entry = modals.entry(for: layer), entry.options.contains(.fade) {
+                sequence.finish()
                 backdrop.dim(frame, color: modals.dimColor, amount: entry.appearance)
             }
+            sequence.draw(part)
         }
+        sequence.finish()
     }
 
     public func textInputArea(in geometry: LayerGeometry) -> Rect? {
@@ -249,7 +255,7 @@ public final class AppLayer<A: AppContent>: Layer {
         context.frames.frameWillRender()
         update(time)
         withObservationTracking {
-            draw(frame, in: LayerGeometry(rect: Rect(x: 0, y: 0, width: Double(frame.width), height: Double(frame.height))))
+            draw(frame)
         } onChange: { [frames = context.frames] in
             // Called by the first change to anything drawing read, on whichever thread made it.
             Task { @MainActor in frames.requestFrame() }
@@ -262,12 +268,12 @@ public final class AppLayer<A: AppContent>: Layer {
 
 /// The app itself, as the bottom layer of its own router.
 @MainActor
-private final class AppBase<A: AppContent>: Layer {
+private final class AppBase<A: AppContent>: Layer, PassDrawing {
     unowned let owner: AppLayer<A>
     init(owner: AppLayer<A>) { self.owner = owner }
     var acceptsFocus: Bool { true }  // the app gets the keys no layer above it uses
     func handle(_ event: InputEvent) -> Bool { owner.handleInApp(event) }
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) { owner.drawApp(frame) }
+    func draw(_ target: PassDrawContext) { owner.drawApp(target.frame) }
     func textInputArea(in geometry: LayerGeometry) -> Rect? { owner.context.textInputArea }
 }
 

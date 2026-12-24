@@ -73,13 +73,10 @@ public final class Layout<Model: AnyObject & Observable> {
     func layer(in context: AppContext) -> LayoutLayer {
         if let layer { return layer }
         self.context = context
-        let ring = context.canvas
-        focus.drawRing = { [theme] frame, geometry in
-            ring.draw(frame, in: geometry) { bounds in
-                let theme = theme()
-                ring.strokeRoundedRect(x: bounds.x - 1, y: bounds.y - 1, width: bounds.width + 2, height: bounds.height + 2,
-                                       radius: theme.cornerRadius + 1, color: theme.focusRing, lineWidth: 2)
-            }
+        focus.drawRing = { [theme] target in
+            let bounds = target.bounds, theme = theme()
+            target.canvas.strokeRoundedRect(x: bounds.x - 1, y: bounds.y - 1, width: bounds.width + 2, height: bounds.height + 2,
+                                            radius: theme.cornerRadius + 1, color: theme.focusRing, lineWidth: 2)
         }
         let layer = LayoutLayer(context, root.makeLayers(in: Surroundings(app: context, theme: theme, focus: focus)), focus: focus)
         self.layer = layer

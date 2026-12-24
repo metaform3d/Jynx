@@ -9,7 +9,7 @@ private final class Typing: Layer {
     var area: Rect?
     init(placement: LayerPlacement = .fill, area: Rect?) { self.placement = placement; self.area = area }
     var acceptsFocus: Bool { true }
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {}
+    var drawing: DrawStrategy { .nothing }
     func textInputArea(in geometry: LayerGeometry) -> Rect? {
         area.map { Rect(x: geometry.rect.x + $0.x, y: geometry.rect.y + $0.y, width: $0.width, height: $0.height) }
     }

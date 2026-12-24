@@ -9,6 +9,7 @@ import JynxUI
 ///
 /// Each layer has a rect, placed in its parent layer's rect or in the app's area (the window,
 /// or the `AppView` the app is embedded in), and coordinates of its own: see `LayerPlacement`.
+/// It also conforms to a protocol for how it draws: `SharedDrawing` or `PassDrawing` (see `Drawing`).
 /// By default it covers the app's whole area, with the app's pixels as coordinates. Positions
 /// in its events, and in `hitTest`, are in its own coordinates.
 ///
@@ -27,7 +28,7 @@ import JynxUI
 ///   release goes to whoever took its press. Clicking a layer focuses it; before any click, the
 ///   top layer is focused. Focus changes arrive as `focusGained` / `focusLost`.
 @MainActor
-public protocol Layer: AnyObject {
+public protocol Layer: AnyObject, Drawing {
     /// Where the layer is and what its coordinates are. Read for every event and frame, so a
     /// change applies from the next one; changes to `@Observable` state that it reads, in its
     /// size or offset, draw a new frame. After changing a stored placement, request a frame.
@@ -36,8 +37,7 @@ public protocol Layer: AnyObject {
     /// 0 or above draw over it (in the order added), and negative ones under it (then the
     /// app's drawing must keep what is already in the frame: no clearing).
     var zIndex: Double { get }
-    /// Limit the layer's drawing to its rect: the frame's `clipRect` is set to it while the
-    /// layer draws, so every render pass it records is cut to it (clears still fill the
+    /// Limit the layer's drawing to its rect (clears in its own render passes still fill the
     /// whole frame). False lets it draw anywhere.
     var clipsToRect: Bool { get }
     /// Whether the layer takes the pointer at (x, y), in its own coordinates. Only asked about
@@ -56,12 +56,6 @@ public protocol Layer: AnyObject {
     func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool
     /// Start of each frame, after the app's `update`.
     func update(_ time: FrameTime)
-    /// Draws over what is already in `frame`, after the app and the layers below. Use
-    /// `frame.renderPass(clear: nil)` to keep their drawing. `geometry` is where the layer is
-    /// and how its coordinates map to the frame's pixels. Drawing is cut to its rect only if
-    /// `clipsToRect` is true.
-    /// `@Observable` state read here is tracked like the app's: changes draw another frame.
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry)
     /// Where text is being typed in the layer now, in app pixels (a focused text field's frame),
     /// or nil when it isn't taking text. Asked about the focused layer after events and frames:
     /// on a phone or tablet, the browser shows its on-screen keyboard while there is an area,
@@ -85,8 +79,7 @@ extension Layer {
 @MainActor
 public final class EmptyLayer: Layer {
     public init() { }
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-    }
+    public var drawing: DrawStrategy { .nothing }
 }
 
 /// A layer holding layers of its own (`GroupLayer`), so `AppContext.geometry(of:)` can find them.
@@ -321,20 +314,10 @@ class LayerStack {
         return nil
     }
 
-    /// Draws `layers` (some of `all`) in order, each cut to its rect if it asks.
-    /// `before` runs ahead of each one (for a modal's backdrop, say).
-    func draw(_ layers: ArraySlice<any Layer>, into frame: GPUFrame, geometries: [ObjectIdentifier: LayerGeometry],
-              before: (any Layer) -> Void = { _ in }) {
-        let outerClip = frame.clipRect
-        defer { frame.clipRect = outerClip }
-        for layer in layers {
-            frame.clipRect = outerClip
-            before(layer)
-            let geometry = geometries[ObjectIdentifier(layer)] ?? LayerGeometry(rect: area)
-            if layer.clipsToRect {
-                frame.clipRect = outerClip.map { geometry.pixelRect.intersection($0) } ?? geometry.pixelRect
-            }
-            layer.draw(frame, in: geometry)
+    /// `layers` (some of `all`) in order, ready to draw.
+    func parts(_ layers: ArraySlice<any Layer>, _ geometries: [ObjectIdentifier: LayerGeometry]) -> [DrawPart] {
+        layers.map { layer in
+            DrawPart(layer.drawing, in: geometries[ObjectIdentifier(layer)] ?? LayerGeometry(rect: area), clipsToRect: layer.clipsToRect)
         }
     }
 

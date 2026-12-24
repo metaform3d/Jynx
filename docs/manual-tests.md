@@ -61,9 +61,7 @@ It uses your real saved to-do list. To use a scratch one instead:
 
 ## UI2CalendarDemo
 
-    Scripts/run-native.sh UI2CalendarDemo release
-
-(A debug build is slow when the window is wide.)
+    Scripts/run-native.sh UI2CalendarDemo
 
 ### Layout
 

@@ -64,11 +64,14 @@ final class HostLayer: Layer {
         isShown && layer.hitTest(x: x, y: y, in: geometry)
     }
 
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        guard isShown else { return }
-        self.geometry = geometry
-        layer.draw(frame, in: geometry)
-        if focus.ringed == ObjectIdentifier(self) { focus.drawRing(frame, geometry) }
+    var drawing: DrawStrategy {
+        .parts { [self] geometry in
+            guard isShown else { return [] }
+            self.geometry = geometry
+            var parts = [DrawPart(layer.drawing, in: geometry)]
+            if focus.ringed == ObjectIdentifier(self) { parts.append(DrawPart(.shared(focus.drawRing), in: geometry)) }
+            return parts
+        }
     }
 
     // The keyboard. The app's layers don't pass it on to this one (`acceptsFocus` is false):

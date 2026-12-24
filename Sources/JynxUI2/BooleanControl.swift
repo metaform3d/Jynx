@@ -6,7 +6,7 @@ import Observation
 public protocol BooleanLook {
     var size: Size { get }
     /// Draws the control filling `bounds`.
-    func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: Canvas)
+    func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
 }
 
 /// A layer that shows a Bool and flips it when clicked.
@@ -15,20 +15,18 @@ public protocol BooleanLook {
 /// something it read while drawing changes: the bound value, its press state, its placement,
 /// or the theme.
 @Observable @MainActor
-public final class BooleanControl<Model: AnyObject & Observable>: PlaceableLayer {
+public final class BooleanControl<Model: AnyObject & Observable>: PlaceableLayer, SharedDrawing {
     public var placement = LayerPlacement.fill
     private var click = ClickTracker()
 
     @ObservationIgnored private let context: LayerContext<Model>
     @ObservationIgnored private let value: Binding<Bool>
     @ObservationIgnored private let look: any BooleanLook
-    @ObservationIgnored private let canvas: Canvas
 
     public init(_ context: LayerContext<Model>, _ value: Binding<Bool>, look: any BooleanLook) {
         self.context = context
         self.value = value
         self.look = look
-        canvas = context.app.canvas
     }
 
     public func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool {
@@ -38,10 +36,8 @@ public final class BooleanControl<Model: AnyObject & Observable>: PlaceableLayer
 
     public var acceptsFocus: Bool { true }
 
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        canvas.draw(frame, in: geometry) { bounds in
-            look.draw(isOn: value.get(), context.state(click), in: bounds, on: canvas)
-        }
+    public func draw(_ target: SharedDrawContext) {
+        look.draw(isOn: value.get(), context.state(click), in: target.bounds, on: target.canvas)
     }
 }
 

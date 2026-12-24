@@ -4,7 +4,7 @@ import Observation
 /// A layer that picks a number in a range, by clicking or dragging along a track, or with
 /// the arrow keys.
 @Observable @MainActor
-public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer {
+public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, SharedDrawing {
     public var placement = LayerPlacement.fill
     private var isPressed = false
     private var isHovered = false
@@ -12,7 +12,6 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer {
     @ObservationIgnored private let value: Binding<Double>
     @ObservationIgnored private let range: ClosedRange<Double>
     @ObservationIgnored private let step: Double?
-    @ObservationIgnored private let canvas: Canvas
     @ObservationIgnored private let radius = 8.0
 
     public init(_ context: LayerContext<Model>, _ value: Binding<Double>, in range: ClosedRange<Double>, step: Double?) {
@@ -20,7 +19,6 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer {
         self.value = value
         self.range = range
         self.step = step
-        canvas = context.app.canvas
     }
 
     public var acceptsFocus: Bool { true }
@@ -66,18 +64,17 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer {
         if new != value.get() { value.set(new) }
     }
 
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
+    public func draw(_ target: SharedDrawContext) {
         let state = context.state(isPressed: isPressed, isHovered: isHovered), theme = state.theme
         let span = range.upperBound - range.lowerBound
         let fraction = span > 0 ? min(max((value.get() - range.lowerBound) / span, 0), 1) : 0
-        canvas.draw(frame, in: geometry) { bounds in
-            let length = bounds.width - 2 * radius, y = bounds.height / 2
-            let x = radius + length * fraction
-            canvas.fillRoundedRect(x: radius, y: y - 2, width: length, height: 4, radius: 2, color: theme.control.mixed(with: theme.text, 0.08))
-            canvas.fillRoundedRect(x: radius, y: y - 2, width: x - radius, height: 4, radius: 2, color: state.dimmed(theme.accent))
-            canvas.fillCircle(x: x, y: y, radius: radius, color: theme.surface)
-            canvas.strokeCircle(x: x, y: y, radius: radius - 0.75, color: state.shaded(theme.accent), lineWidth: 1.5)
-        }
+        let canvas = target.canvas, bounds = target.bounds
+        let length = bounds.width - 2 * radius, y = bounds.height / 2
+        let x = radius + length * fraction
+        canvas.fillRoundedRect(x: radius, y: y - 2, width: length, height: 4, radius: 2, color: theme.control.mixed(with: theme.text, 0.08))
+        canvas.fillRoundedRect(x: radius, y: y - 2, width: x - radius, height: 4, radius: 2, color: state.dimmed(theme.accent))
+        canvas.fillCircle(x: x, y: y, radius: radius, color: theme.surface)
+        canvas.strokeCircle(x: x, y: y, radius: radius - 0.75, color: state.shaded(theme.accent), lineWidth: 1.5)
     }
 }
 

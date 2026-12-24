@@ -16,7 +16,7 @@ final class KeyboardFocus {
     /// Every control's layer, in order. Set by the layout.
     @ObservationIgnored var findControls: @MainActor () -> [HostLayer] = { [] }
     /// Set when the UI is shown.
-    @ObservationIgnored var drawRing: @MainActor (GPUFrame, LayerGeometry) -> Void = { _, _ in }
+    @ObservationIgnored var drawRing: @MainActor (SharedDrawContext) -> Void = { _ in }
     /// Whether the UI has the keyboard, in the app and the window.
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var hasStarted = false

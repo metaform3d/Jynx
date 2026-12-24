@@ -49,7 +49,7 @@ extension Counter {
 struct LampLook: BooleanLook {
     var size: Size { Size(width: 40, height: 40) }
 
-    func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: Canvas) {
+    func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         let x = bounds.width / 2, y = bounds.height / 2
         if isOn { canvas.fillCircle(x: x, y: y, radius: 20, color: state.theme.lamp.opacity(0.35)) }
         canvas.fillCircle(x: x, y: y, radius: 14, color: state.shaded(isOn ? state.theme.lamp : state.theme.control))

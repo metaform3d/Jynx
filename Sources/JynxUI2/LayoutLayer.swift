@@ -22,7 +22,7 @@ final class LayoutLayer: Layer {
 
     func hitTest(x: Double, y: Double, in geometry: LayerGeometry) -> Bool { group.hitTest(x: x, y: y, in: geometry) }
     func update(_ time: FrameTime) { group.update(time) }
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) { group.draw(frame, in: geometry) }
+    var drawing: DrawStrategy { group.drawing }
     func textInputArea(in geometry: LayerGeometry) -> Rect? { focus.current?.currentTextInputArea }
 }
 
@@ -30,5 +30,5 @@ final class LayoutLayer: Layer {
 @MainActor
 private final class ClearLayer: Layer {
     func hitTest(x: Double, y: Double) -> Bool { false }
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {}
+    var drawing: DrawStrategy { .nothing }
 }

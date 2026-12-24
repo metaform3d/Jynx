@@ -8,7 +8,7 @@ public struct CheckboxLook: BooleanLook {
 
     public var size: Size { Size(width: side, height: side) }
 
-    public func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: Canvas) {
+    public func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         let x = bounds.x, y = bounds.y, theme = state.theme
         canvas.fillRoundedRect(x: x, y: y, width: side, height: side, radius: side * 0.22,
                                color: state.shaded(isOn ? theme.accent : theme.surface))
@@ -32,7 +32,7 @@ public struct SwitchLook: BooleanLook {
 
     public init() {}
 
-    public func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: Canvas) {
+    public func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         let radius = size.height / 2, theme = state.theme
         canvas.fillRoundedRect(x: bounds.x, y: bounds.y, width: size.width, height: size.height, radius: radius,
                                color: state.shaded(isOn ? theme.accent : theme.control.mixed(with: theme.text, 0.12)))

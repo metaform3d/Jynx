@@ -44,9 +44,8 @@ extension SpriteInstance where Data == Void {
 /// catch it over visible sprites, and `onInput` to handle it; `sprite(atX:y:)` finds the sprite
 /// under a point, ignoring pixels more transparent than `alphaCutoff` in sprites with a mask.
 @MainActor
-public final class SpriteLayer<ID: Hashable, Data>: Layer {
+public final class SpriteLayer<ID: Hashable, Data>: Layer, SharedDrawing {
     public let context: AppContext
-    public let canvas: Canvas
     /// Where the layer is, and its coordinates. See `LayerPlacement`.
     public var placement: LayerPlacement { didSet { changed() } }
     /// Where the layer is in the app's stack of layers (see `Layer.zIndex`; each sprite's own
@@ -78,7 +77,6 @@ public final class SpriteLayer<ID: Hashable, Data>: Layer {
     public init(context: AppContext, placement: LayerPlacement = .fill) {
         self.context = context
         self.placement = placement
-        canvas = Canvas(gpu: context.gpu)
     }
 
     // MARK: Instances
@@ -193,21 +191,16 @@ public final class SpriteLayer<ID: Hashable, Data>: Layer {
         onInput?(event) ?? false
     }
 
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        let bounds = geometry.bounds
+    public func draw(_ target: SharedDrawContext) {
+        let bounds = target.bounds
         var drawn = 0
-        canvas.withState {
-            canvas.transform = geometry.transform
-            for id in drawOrder() {
-                guard let instance = entries[id]?.instance, !instance.isHidden, instance.info.dissolve < 1,
-                      instance.sprite.bounds(instance.info).intersects(bounds) else { continue }
-                canvas.drawSprite(instance.sprite, instance.info)
-                drawn += 1
-            }
+        for id in drawOrder() {
+            guard let instance = entries[id]?.instance, !instance.isHidden, instance.info.dissolve < 1,
+                  instance.sprite.bounds(instance.info).intersects(bounds) else { continue }
+            target.canvas.drawSprite(instance.sprite, instance.info)
+            drawn += 1
         }
         drawnCount = drawn
-        guard drawn > 0 else { return }
-        frame.renderPass(clear: nil) { pass in canvas.render(in: pass) }
     }
 }
 

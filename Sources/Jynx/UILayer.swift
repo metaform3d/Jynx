@@ -18,7 +18,7 @@ import JynxUI
 /// in its rect, in points from the rect's top-left corner: the placement's `origin` and `scale`
 /// don't change them (`zoom` does).
 @MainActor
-public final class UILayer: Layer {
+public final class UILayer: Layer, PassDrawing {
     public let root: UIRoot
     public let canvas: Canvas
     public let context: AppContext
@@ -107,7 +107,8 @@ public final class UILayer: Layer {
         self.time = time
     }
 
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
+    public func draw(_ target: PassDrawContext) {
+        let frame = target.frame, geometry = target.geometry
         let theme = theme()
         if theme != root.theme { root.theme = theme }  // relayouts and redraws everything
         let s = scale

@@ -8,7 +8,7 @@ final class FocusLayer: PlaceableLayer {
     var acceptsFocus = true
     var isTextInput = false
     var log: [String] = []
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {}
+    var drawing: DrawStrategy { .nothing }
     func handle(_ event: InputEvent) -> Bool {
         switch event {
         case .focusGained: log.append("gained")

@@ -8,7 +8,7 @@ public protocol ButtonLook {
     var padding: EdgeInsets { get }
     var titleColor: KeyPath<Theme, Color> { get }
     /// Draws the button filling `bounds`. Its title goes on top.
-    func draw(_ state: ControlState, in bounds: Rect, on canvas: Canvas)
+    func draw(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
 }
 
 /// A rounded rectangle in one colour.
@@ -25,7 +25,7 @@ public struct FilledButtonLook: ButtonLook {
     /// For actions that matter less: a neutral fill.
     public static var secondary: FilledButtonLook { FilledButtonLook(color: \.control, titleColor: \.text) }
 
-    public func draw(_ state: ControlState, in bounds: Rect, on canvas: Canvas) {
+    public func draw(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         canvas.fillRoundedRect(x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height,
                                radius: state.theme.cornerRadius, color: state.shaded(state.theme[keyPath: color]))
     }
@@ -43,7 +43,7 @@ extension ButtonLook where Self == FilledButtonLook {
 ///         let day: Int
 ///         var width: Extent { Extent(min: 30) }
 ///         var height: Extent { Extent(min: 30) }
-///         func draw(_ model: Year, _ state: ControlState, in bounds: Rect, on canvas: Canvas) { ... model.color(day) ... }
+///         func draw(_ model: Year, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) { ... model.color(day) ... }
 ///     }
 ///     ... .button(DayFace(day: 5)) { $0.mark(5) }
 @MainActor
@@ -52,18 +52,17 @@ public protocol ButtonFace<Model> {
     var width: Extent { get }
     var height: Extent { get }
     /// Draws the button filling `bounds`.
-    func draw(_ model: Model, _ state: ControlState, in bounds: Rect, on canvas: Canvas)
+    func draw(_ model: Model, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
 }
 
 /// A layer that runs an action when clicked, or with Space or Enter.
 @Observable @MainActor
-public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer {
+public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer, SharedDrawing {
     public var placement = LayerPlacement.fill
     private var click = ClickTracker()
     @ObservationIgnored private let context: LayerContext<Model>
-    @ObservationIgnored private let drawFace: @MainActor (Model, ControlState, Rect, Canvas) -> Void
+    @ObservationIgnored private let drawFace: @MainActor (Model, ControlState, Rect, SharedCanvas) -> Void
     @ObservationIgnored private let action: @MainActor (Model) -> Void
-    @ObservationIgnored private let canvas: Canvas
 
     public convenience init(_ context: LayerContext<Model>, look: any ButtonLook, action: @escaping @MainActor (Model) -> Void) {
         self.init(context, draw: { look.draw($1, in: $2, on: $3) }, action: action)
@@ -73,12 +72,11 @@ public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer {
         self.init(context, draw: { face.draw($0, $1, in: $2, on: $3) }, action: action)
     }
 
-    private init(_ context: LayerContext<Model>, draw: @escaping @MainActor (Model, ControlState, Rect, Canvas) -> Void,
+    private init(_ context: LayerContext<Model>, draw: @escaping @MainActor (Model, ControlState, Rect, SharedCanvas) -> Void,
                  action: @escaping @MainActor (Model) -> Void) {
         self.context = context
         drawFace = draw
         self.action = action
-        canvas = context.app.canvas
     }
 
     public var acceptsFocus: Bool { true }
@@ -88,10 +86,8 @@ public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer {
         return ClickTracker.uses(event)
     }
 
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
-        canvas.draw(frame, in: geometry) { bounds in
-            drawFace(context.model, context.state(click), bounds, canvas)
-        }
+    public func draw(_ target: SharedDrawContext) {
+        drawFace(context.model, context.state(click), target.bounds, target.canvas)
     }
 }
 

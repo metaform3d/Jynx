@@ -70,7 +70,7 @@ final class Junction {
         if let make = element.makeLayer {
             makeLayer = { around in make(LayerContext(app: around.app, findModel: model, isEnabled: around.isEnabled, theme: around.theme)) }
         } else if let scroll {
-            makeLayer = { around in ScrollLayer(around.app, scroll, theme: around.theme) }
+            makeLayer = { around in ScrollLayer(scroll, theme: around.theme) }
         } else {
             makeLayer = nil
         }

@@ -44,16 +44,14 @@ public struct TextFlow: Arrangement {
 
 /// Draws a `TextFlow`. The pointer goes through it, to whatever it labels.
 @Observable @MainActor
-public final class TextLayer: PlaceableLayer {
+public final class TextLayer: PlaceableLayer, SharedDrawing {
     public var placement = LayerPlacement.fill
     /// The exact width it was laid out at: `placement` is rounded to whole pixels.
     private var width = 0.0
     @ObservationIgnored private let flow: @MainActor () -> TextFlow
     @ObservationIgnored private let color: @MainActor () -> Color
-    @ObservationIgnored private let canvas: Canvas
 
-    public init(_ app: AppContext, _ flow: @escaping @MainActor () -> TextFlow, color: @escaping @MainActor () -> Color) {
-        canvas = app.canvas
+    public init(_ flow: @escaping @MainActor () -> TextFlow, color: @escaping @MainActor () -> Color) {
         self.flow = flow
         self.color = color
     }
@@ -62,15 +60,14 @@ public final class TextLayer: PlaceableLayer {
 
     public func hitTest(x: Double, y: Double) -> Bool { false }
 
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
+    public func draw(_ target: SharedDrawContext) {
         let flow = flow()
         let color = color()
         let m = flow.font.metrics(size: flow.size)
-        canvas.draw(frame, in: geometry) { _ in
-            for (i, line) in flow.lines(at: width).enumerated() {
-                canvas.fillText(line, x: 0, y: Double(i) * m.lineHeight + (m.lineHeight - m.ascent - m.descent) / 2,
-                                size: flow.size, color: color, font: flow.font, align: .left, baseline: .top)
-            }
+        let canvas = target.canvas
+        for (i, line) in flow.lines(at: width).enumerated() {
+            canvas.fillText(line, x: 0, y: Double(i) * m.lineHeight + (m.lineHeight - m.ascent - m.descent) / 2,
+                            size: flow.size, color: color, font: flow.font, align: .left, baseline: .top)
         }
     }
 }
@@ -80,7 +77,7 @@ extension UIElement {
     public static func text(_ text: String, size: Double = 14, color: KeyPath<Theme, Color> = \.text) -> UIElement {
         let flow = TextFlow(text, size: size)
         return UIElement(flow) { context in
-            TextLayer(context.app, { flow }, color: { context.state().dimmed(context.theme()[keyPath: color]) })
+            TextLayer({ flow }, color: { context.state().dimmed(context.theme()[keyPath: color]) })
         }
     }
 
@@ -100,7 +97,7 @@ extension UIElement {
     private static func text(_ path: KeyPath<Model, String>, _ size: Double, _ color: @escaping @MainActor (Model) -> KeyPath<Theme, Color>) -> UIElement {
         UIElement(sizedBy: path, { TextFlow($0, size: size) }) { context in
             let text = context.value(path)
-            return TextLayer(context.app, { TextFlow(text(), size: size) },
+            return TextLayer({ TextFlow(text(), size: size) },
                              color: { context.state().dimmed(context.theme()[keyPath: color(context.model)]) })
         }
     }

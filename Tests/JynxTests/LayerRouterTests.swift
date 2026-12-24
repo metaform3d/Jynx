@@ -20,7 +20,7 @@ final class StubLayer: Layer {
     var zIndex = 0.0
     var acceptsFocus: Bool { focusable }
     func hitTest(x: Double, y: Double) -> Bool { region.map { x >= $0.x0 && x < $0.x1 } ?? true }
-    func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {}
+    var drawing: DrawStrategy { .nothing }
 
     func handle(_ event: InputEvent) -> Bool {
         switch event {

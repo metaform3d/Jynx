@@ -7,7 +7,7 @@ import Observation
 /// caret and a double-click selects everything. Dragging, and Shift with a click or a caret
 /// key, selects a range. Enter runs the action.
 @Observable @MainActor
-public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer {
+public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer, SharedDrawing {
     public var placement = LayerPlacement.fill
     private var editor = LineEditor()
     private var isFocused = false
@@ -18,7 +18,6 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
     @ObservationIgnored private let text: Binding<String>
     @ObservationIgnored private let placeholder: String
     @ObservationIgnored private let action: @MainActor (Model) -> Void
-    @ObservationIgnored private let canvas: Canvas
 
     /// Points of the text hidden to the left, to keep the caret in view.
     @ObservationIgnored private var hidden = 0.0
@@ -39,7 +38,6 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
         self.text = text
         self.placeholder = placeholder
         self.action = action
-        canvas = context.app.canvas
     }
 
     isolated deinit { blink?.cancel() }
@@ -158,7 +156,7 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
 
     // MARK: Drawing
 
-    public func draw(_ frame: GPUFrame, in geometry: LayerGeometry) {
+    public func draw(_ target: SharedDrawContext) {
         let state = context.state(), theme = state.theme
         let text = text.get(), characters = Array(text)
         var editor = editor
@@ -168,23 +166,22 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
         hidden = min(max(hidden, caretX - visible + 2), caretX)
         hidden = max(0, min(hidden, textWidth(characters[...]) - visible + 2))
 
-        canvas.draw(frame, in: geometry) { bounds in
-            let line = isFocused ? 2.0 : 1.0
-            canvas.fillRoundedRect(x: 0, y: 0, width: bounds.width, height: bounds.height, radius: theme.cornerRadius, color: theme.surface)
-            canvas.strokeRoundedRect(x: line / 2, y: line / 2, width: bounds.width - line, height: bounds.height - line,
-                                     radius: theme.cornerRadius, color: isFocused ? theme.accent : theme.border, lineWidth: line)
-            canvas.clip(x: Self.padding.left - 1, y: 0, width: visible + 2, height: bounds.height)
-            let x0 = Self.padding.left - hidden, middle = bounds.height / 2, height = Self.lineHeight
-            let selection = editor.selection
-            if isFocused, !selection.isEmpty {
-                let start = textWidth(characters[..<selection.lowerBound]), end = textWidth(characters[..<selection.upperBound])
-                canvas.fillRect(x: x0 + start, y: middle - height / 2, width: end - start, height: height, color: theme.accent.opacity(0.3))
-            }
-            canvas.fillText(text.isEmpty ? placeholder : text, x: x0, y: middle, size: Self.fontSize,
-                            color: state.dimmed(text.isEmpty ? theme.mutedText : theme.text), font: Self.font, baseline: .middle)
-            if isFocused, isCaretVisible, selection.isEmpty {
-                canvas.fillRect(x: x0 + caretX - 0.75, y: middle - height * 0.4, width: 1.5, height: height * 0.8, color: theme.accent)
-            }
+        let canvas = target.canvas, bounds = target.bounds
+        let line = isFocused ? 2.0 : 1.0
+        canvas.fillRoundedRect(x: 0, y: 0, width: bounds.width, height: bounds.height, radius: theme.cornerRadius, color: theme.surface)
+        canvas.strokeRoundedRect(x: line / 2, y: line / 2, width: bounds.width - line, height: bounds.height - line,
+                                 radius: theme.cornerRadius, color: isFocused ? theme.accent : theme.border, lineWidth: line)
+        canvas.clip(x: Self.padding.left - 1, y: 0, width: visible + 2, height: bounds.height)
+        let x0 = Self.padding.left - hidden, middle = bounds.height / 2, height = Self.lineHeight
+        let selection = editor.selection
+        if isFocused, !selection.isEmpty {
+            let start = textWidth(characters[..<selection.lowerBound]), end = textWidth(characters[..<selection.upperBound])
+            canvas.fillRect(x: x0 + start, y: middle - height / 2, width: end - start, height: height, color: theme.accent.opacity(0.3))
+        }
+        canvas.fillText(text.isEmpty ? placeholder : text, x: x0, y: middle, size: Self.fontSize,
+                        color: state.dimmed(text.isEmpty ? theme.mutedText : theme.text), font: Self.font, baseline: .middle)
+        if isFocused, isCaretVisible, selection.isEmpty {
+            canvas.fillRect(x: x0 + caretX - 0.75, y: middle - height * 0.4, width: 1.5, height: height * 0.8, color: theme.accent)
         }
     }
 }
