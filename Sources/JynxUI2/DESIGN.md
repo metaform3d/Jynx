@@ -17,6 +17,7 @@ The top folder has the protocols, and the general code that works with anything 
 |---|---|
 | `UIElement`, `LayerContext` | Describing a UI |
 | `Arrangement`, `Extent` | Layout: the protocol, and lengths in one dimension |
+| `Style`, `StyleSheet` | How things look, by tags (not connected to layouts yet) |
 | `PlaceableLayer`, `Looks`, `ListModel` | The other protocols to conform to |
 | `Layout`, `Junction` | The live tree and the layout process |
 | `HostLayer`, `LayoutLayer`, `Modal`, `KeyboardFocus` | Connecting it to the app's layers and input |
@@ -303,6 +304,28 @@ kept as finished triangles, which are copied into the shared pass. All of JynxUI
   reported. The same goes for a `ButtonFace` or another look, as the control's layer caches it.
 
 UI2CalendarDemo per frame, on a CPU at full speed: 14.2 ms at first, 6.0 with shared passes, 3.6 with caching.
+
+## Step 13: style sheets
+
+*2026-12-23*
+
+To replace the numbers in layouts (`gap: 14`, `cornerRadius: 8`) with names for what things are:
+`.vStack(.dialog, [...])`. So far there is only the part that works out a style, with its tests.
+No element uses it yet.
+
+- **A `StyleTag` is a name, and a `StyleSheet` says what it changes** in a `Style`, a struct with values
+  of different types. The change is a function, so it touches only what it mentions, and can adjust
+  a value that is there: `.hovered` darkens any fill, whichever tag set it.
+- **Tags apply in order, and the last to set a value wins:** first the control's own kind, then those
+  written in the layout from left to right, then its states. The order in the sheet doesn't matter,
+  except between changes to the same tag.
+- **Only `text` passes down** to the elements inside.
+- **States can't change sizes.** The sheet ignores it if they do, so hovering never moves anything.
+- **No rules that depend on context** ("buttons in a dialog"): tag the button.
+- **A variation is a sheet with more added to it,** as for touch, where buttons are larger and farther
+  apart. Layouts don't change. `Theme` stays, as the colours a sheet is made from.
+
+Next: stacks and text take tags, then buttons and their states. Later: properties that apps add.
 
 ## Open
 

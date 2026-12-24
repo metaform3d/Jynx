@@ -1,0 +1,52 @@
+import Jynx
+
+/// The values that say how an element looks. A `StyleSheet` works them out from its tags.
+///
+/// Only `text` passes down to the elements inside. The rest is about the element itself.
+public struct Style: Equatable, Sendable {
+    /// Space inside the element's edges, around what it contains.
+    public var padding = EdgeInsets.zero
+    /// Space between its children: `width` between those side by side, `height` between those
+    /// above each other. A row uses only the width, a column only the height, and a grid both.
+    public var gap = Size.zero
+    /// It is at least this large, padding included.
+    public var minSize = Size.zero
+
+    /// What is drawn behind it. Nothing if nil.
+    public var fill: Color?
+    public var outline: Outline?
+    /// Of the fill and the outline.
+    public var cornerRadius = 0.0
+
+    /// For the text in it, and in everything inside it.
+    public var text: TextStyle
+
+    public init(text: TextStyle = TextStyle()) { self.text = text }
+}
+
+/// A line just inside an element's edges.
+public struct Outline: Equatable, Sendable {
+    public var color: Color
+    public var width: Double
+
+    public init(_ color: Color, width: Double = 1) {
+        self.color = color
+        self.width = width
+    }
+}
+
+public struct TextStyle: Equatable, Sendable {
+    public var font: Font
+    public var size: Double
+    public var color: Color
+
+    public init(font: Font = .default, size: Double = 14, color: Color = Theme.light.text) {
+        self.font = font
+        self.size = size
+        self.color = color
+    }
+
+    public static func == (a: TextStyle, b: TextStyle) -> Bool {
+        a.font === b.font && a.size == b.size && a.color == b.color
+    }
+}
