@@ -44,8 +44,26 @@ private final class Shown {
         #expect(!draws(key()))
         shown.title = "c"  // and it goes on following it
         #expect(draws(key()))
+        for _ in 0..<20 { await Task.yield() }
+        #expect(!frames.needsFrame)  // the changes have been drawn already
+        shown.title = "d"
         for _ in 0..<20 where !frames.needsFrame { await Task.yield() }
         #expect(frames.needsFrame)
+    }
+
+    @Test func trackingRequestsAFrameUnlessOneHasStarted() async {
+        func settle() async { for _ in 0..<20 where !frames.needsFrame { await Task.yield() } }
+        frames.frameWillRender()
+        #expect(frames.tracking { shown.title } == "a")
+        shown.title = "b"
+        await settle()
+        #expect(frames.needsFrame)
+        frames.frameWillRender()
+        _ = frames.tracking { shown.title }
+        frames.frameWillRender()
+        shown.title = "c"  // during a frame's `update`: it is about to be drawn
+        await settle()
+        #expect(!frames.needsFrame)
     }
 
     @Test func movingDoesNotDrawAgainButResizingDoes() {

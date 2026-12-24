@@ -1,6 +1,7 @@
 import Jynx2D
 import JynxCore
 import JynxGPU
+import Observation
 
 /// Something that draws part of a frame, such as a `Layer`. How is up to it: conform to one of
 /// the protocols for a way of drawing, and write its `draw`.
@@ -113,6 +114,22 @@ public struct PassDrawContext {
     public var bounds: Rect { geometry.bounds }
 }
 
+extension FrameScheduler {
+    /// Runs `read`, and requests a frame when `@Observable` state that it read changes.
+    ///
+    /// Not if a frame has started since: the change came before that one drew, or was read by it.
+    ///
+    /// Track the parts of a frame one after another, not inside each other: each time an inner
+    /// one ends, Swift copies all that the outer one has read so far.
+    func tracking<Result>(_ read: () -> Result) -> Result {
+        let frame = frameCount
+        return withObservationTracking(read) { [self] in
+            // Called by the first change, on whichever thread made it.
+            Task { @MainActor in if frameCount == frame { requestFrame() } }
+        }
+    }
+}
+
 /// Draws a series of drawings into a frame, gathering those that share into as few render
 /// passes as their order allows. Call `finish` after the last.
 @MainActor
@@ -127,16 +144,29 @@ final class DrawSequence {
         self.frames = frames
     }
 
-    func draw(_ part: DrawPart) { draw(part, clip: nil) }
+    /// Requests a frame when `@Observable` state that this read changes.
+    func draw(_ part: DrawPart) {
+        var single: [(part: DrawPart, clip: PixelRect?)] = []
+        frames.tracking { Self.split(part, clip: nil, into: &single) }
+        for (part, clip) in single { draw(part, clip: clip) }
+    }
 
-    /// `clip` is what the parts around it are cut to.
-    private func draw(_ part: DrawPart, clip outer: PixelRect?) {
+    /// Takes `.parts` apart. `clip` is what those around it are cut to.
+    private static func split(_ part: DrawPart, clip outer: PixelRect?, into single: inout [(part: DrawPart, clip: PixelRect?)]) {
         var clip = outer
         if part.clipsToRect { clip = outer?.intersection(part.geometry.pixelRect) ?? part.geometry.pixelRect }
+        if case .parts(let find) = part.drawing {
+            for inner in find(part.geometry) { split(inner, clip: clip, into: &single) }
+        } else {
+            single.append((part, clip))
+        }
+    }
+
+    private func draw(_ part: DrawPart, clip: PixelRect?) {
         switch part.drawing {
         case .shared(let draw):
             canvas.record(transform: part.geometry.transform, clip: clip) {
-                draw(SharedDrawContext(canvas: canvas, geometry: part.geometry))
+                frames.tracking { draw(SharedDrawContext(canvas: canvas, geometry: part.geometry)) }
             }
         case .cached(let cache, let draw):
             let geometry = part.geometry.inCorner
@@ -150,10 +180,10 @@ final class DrawSequence {
             finish()  // what was recorded goes under it
             let frameClip = frame.clipRect
             if let clip { frame.clipRect = frameClip?.intersection(clip) ?? clip }
-            draw(PassDrawContext(frame: frame, geometry: part.geometry))
+            frames.tracking { draw(PassDrawContext(frame: frame, geometry: part.geometry)) }
             frame.clipRect = frameClip
-        case .parts(let find):
-            for inner in find(part.geometry) { draw(inner, clip: clip) }
+        case .parts:
+            break  // taken apart already
         }
     }
 

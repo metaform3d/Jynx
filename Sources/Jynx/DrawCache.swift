@@ -32,16 +32,18 @@ public final class DrawCache {
     public init(_ name: String = #fileID) { self.name = name }
 
     /// What was kept, or what `make` draws if that is out of date. A frame is requested when
-    /// something that `make` read changes.
+    /// something that `make` read changes, unless it is drawn again before that.
     func recording(for key: Key, frames: FrameScheduler, make: () -> CanvasRecording) -> CanvasRecording {
         if let kept, kept.key == key, !kept.isStale.isSet {
             if Self.isChecking { check(kept.recording, make()) }
             return kept.recording
         }
         let isStale = AtomicFlag()
-        let recording = withObservationTracking { make() } onChange: {
+        let recording = withObservationTracking { make() } onChange: { [weak self] in
             isStale.isSet = true  // at once: a frame may be drawn before the task runs
-            Task { @MainActor in frames.requestFrame() }
+            Task { @MainActor in
+                if self?.kept?.isStale === isStale { frames.requestFrame() }  // else it has been drawn since
+            }
         }
         kept = (recording, key, isStale)
         return recording

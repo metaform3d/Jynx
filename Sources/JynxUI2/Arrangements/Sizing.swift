@@ -4,11 +4,30 @@ import Jynx
 
 /// Asks for something else than its child does. The child fills whatever space that gives.
 struct Adjusted: Arrangement {
-    var changeWidth: @MainActor (Extent) -> Extent = { $0 }
-    var changeHeight: @MainActor (Extent) -> Extent = { $0 }
+    enum Change: Equatable {
+        case none
+        /// This length, or less if there isn't room, but enough for the child.
+        case prefer(Double)
+        /// Never less than the child prefers.
+        case keepPreferred
+        /// From the child's smallest, with this much stretch.
+        case stretch(Stretch)
 
-    func width(children: [Extent]) -> Extent { changeWidth(children.overlaid) }
-    func height(at width: Double, children: [Extent]) -> Extent { changeHeight(children.overlaid) }
+        func callAsFunction(_ content: Extent) -> Extent {
+            switch self {
+            case .none: content
+            case .prefer(let length): Extent(min: min(content.min, length), preferred: max(content.min, length))
+            case .keepPreferred: Extent(min: content.preferred, stretch: content.stretch)
+            case .stretch(let stretch): Extent(min: content.min, stretch: stretch)
+            }
+        }
+    }
+
+    var width = Change.none
+    var height = Change.none
+
+    func width(children: [Extent]) -> Extent { width(children.overlaid) }
+    func height(at width: Double, children: [Extent]) -> Extent { height(children.overlaid) }
 }
 
 /// Takes all the space there is, in the directions that have an alignment, and puts its child
@@ -32,20 +51,17 @@ extension UIElement {
     /// A size of its own, which the content fills. It gets smaller if there is less space, but
     /// is never too small for the content.
     public func frame(width: Double? = nil, height: Double? = nil) -> UIElement {
-        func fixed(_ length: Double?) -> @MainActor (Extent) -> Extent {
-            { content in length.map { Extent(min: min(content.min, $0), preferred: max(content.min, $0)) } ?? content }
-        }
-        return UIElement(Adjusted(changeWidth: fixed(width), changeHeight: fixed(height)), [self])
+        UIElement(Adjusted(width: width.map { .prefer($0) } ?? .none, height: height.map { .prefer($0) } ?? .none), [self])
     }
 
     /// Never narrower than it would like to be, so text in it stays on one line.
     public func keepWidth() -> UIElement {
-        UIElement(Adjusted(changeWidth: { Extent(min: $0.preferred, stretch: $0.stretch) }), [self])
+        UIElement(Adjusted(width: .keepPreferred), [self])
     }
 
     /// Takes `count` shares of a row's slack, starting from its smallest width.
     public func hStretch(_ count: Int = 1, rank: Int = 1) -> UIElement {
-        UIElement(Adjusted(changeWidth: { Extent(min: $0.min, stretch: Stretch(rank: rank, count: count)) }), [self])
+        UIElement(Adjusted(width: .stretch(Stretch(rank: rank, count: count))), [self])
     }
 
     /// Takes all the width there is, and sits somewhere in it.

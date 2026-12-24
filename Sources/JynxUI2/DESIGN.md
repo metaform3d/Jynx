@@ -29,7 +29,7 @@ The subfolders have what conforms to them, each with its `UIElement` functions:
 | Folder | |
 |---|---|
 | `Arrangements` | Stacks, grids, padding, spacers, sizes and alignment |
-| `Graphics` | Text, rectangles, circles, borders and backgrounds |
+| `Graphics` | Text, dividers, and the boxes behind tagged elements |
 | `Controls` | Buttons, toggles, choices, sliders and text fields, with their looks |
 | `Containers` | Lists and scrolling |
 
@@ -333,7 +333,7 @@ In layouts, *2026-12-24*:
 - **`Layout(model, style: .app(.dark), ...)`,** or `style: \.sheet` for one in the model. `theme:` is short
   for a sheet without tags, so layouts without them look as before.
 - **Styles are worked out during a layout,** from the outside in, and kept until the next. So a new sheet
-  or theme lays out again, where a new theme used to redraw only.
+  or theme is read by the layout, where a new theme used to redraw only. (Since then, colours alone move nothing: see below.)
 - **What the layout says goes before the sheet:** `gap:` and `.padding` are for exceptions.
 - **The gap of an untagged stack or grid** is the sheet's `gap`, 8 unless it says otherwise.
 
@@ -376,6 +376,30 @@ The demos:
 
 Then `color:`, `size:`, `.background`, `.border`, `.rectangle` and `.circle` went, so there is one way to
 give something a look. `theme:` stays, for a layout without a sheet of its own; so do `gap:` and `.padding`.
+
+### Laying out only what changed
+
+A layout used to redo everything for any change in what it read, a colour included. With `shrinkingTo:` it
+did so about nine times, looking for the size that fits. Now:
+
+- **Results are kept.** Each step of an element's layout runs again only if it is given something else, or if the
+  element or something in it changed: its arrangement, its padding or minimum size, or which children are there.
+  A new colour changes none of those, so it lays out nothing.
+- **Arrangements are `Equatable`,** which is how a change is noticed. They are structs of plain values, so Swift
+  writes the comparison.
+- **It must give what a layout from scratch gives.** `KeptLayoutTests` makes random changes and compares the two.
+- **What each layer reads while drawing is tracked separately,** not inside the frame's own tracking. Swift copies
+  all the outer one has at the end of each inner one, which took a fifth of the time when every day was redrawn.
+- **A change is drawn once.** What changed during `update` used to ask for another frame, though it was about
+  to be drawn anyway.
+
+UI2CalendarDemo at 1100 x 560, where it has to shrink; release build, processor time per frame:
+
+| | Before | Now |
+|---|---|---|
+| Drawing again, nothing changed | 4 ms | 4 ms |
+| A goal's name changes | 16.6 ms | 9.7 ms |
+| A day is marked, which redraws all 365: they read one dictionary | 31 ms | 15 ms |
 
 ## Open
 

@@ -14,6 +14,8 @@ public struct TextFlow: Arrangement {
         self.size = size
     }
 
+    public nonisolated static func == (a: TextFlow, b: TextFlow) -> Bool { a.text == b.text && a.font === b.font && a.size == b.size }
+
     public func width(children: [Extent]) -> Extent {
         func widest(_ parts: [Substring]) -> Double { parts.map { font.width(of: String($0), size: size) }.max() ?? 0 }
         return Extent(min: widest(text.split { $0 == " " || $0 == "\n" }), preferred: widest(text.split(separator: "\n")))

@@ -3,7 +3,6 @@
 @_exported import Jynx2D
 @_exported import JynxUI
 @_exported import JynxAudio
-import Observation
 
 /// What an app gets from whatever runs it (the window, or an `AppView` in another app's UI):
 /// the GPU, its frame scheduler, its size, and its layers.
@@ -186,8 +185,7 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
 
     private func draw(_ frame: GPUFrame) {
         let router = context.router, modals = context.modals
-        let geometries = router.geometries()
-        let layers = router.all
+        let (geometries, layers) = context.frames.tracking { (router.geometries(), router.all) }
         let firstModal = layers.count - router.modals.count
         // The top modal that blurs: everything below it is drawn offscreen and blurred into the frame.
         if let blurring = modals.shown.lastIndex(where: { $0.options.contains(.blur) }), blurring < router.modals.count {
@@ -213,7 +211,8 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
                             geometries: [ObjectIdentifier: LayerGeometry]) {
         let modals = context.modals
         let sequence = DrawSequence(frame, canvas: context.canvas, frames: context.frames)
-        for (layer, part) in zip(layers, context.router.parts(layers, geometries)) {
+        let parts = context.frames.tracking { context.router.parts(layers, geometries) }
+        for (layer, part) in zip(layers, parts) {
             if let entry = modals.entry(for: layer), entry.options.contains(.fade) {
                 sequence.finish()
                 backdrop.dim(frame, color: modals.dimColor, amount: entry.appearance)
@@ -257,18 +256,13 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
         return result
     }
 
-    /// One frame: update, then draw into `frame` with observation tracking.
+    /// One frame: update, then draw into `frame`. A change to what drawing read requests another.
     func renderFrame(into frame: GPUFrame, time: FrameTime) {
         context.width = frame.width
         context.height = frame.height
         context.frames.frameWillRender()
         update(time)
-        withObservationTracking {
-            draw(frame)
-        } onChange: { [frames = context.frames] in
-            // Called by the first change to anything drawing read, on whichever thread made it.
-            Task { @MainActor in frames.requestFrame() }
-        }
+        draw(frame)
         if !frame.hasContent {
             frame.renderPass(clear: Color(r: 0, g: 0, b: 0, a: 0)) { _ in }  // nothing drew: don't show stale pixels
         }

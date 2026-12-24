@@ -1,11 +1,11 @@
 import Jynx
 
 /// Another arrangement, with space around it.
-public struct Inset: Arrangement {
-    public var inside: any Arrangement
+public struct Inset<Inside: Arrangement>: Arrangement {
+    public var inside: Inside
     public var insets: EdgeInsets
 
-    public init(_ inside: any Arrangement, _ insets: EdgeInsets) {
+    public init(_ inside: Inside, _ insets: EdgeInsets) {
         self.inside = inside
         self.insets = insets
     }

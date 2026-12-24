@@ -6,8 +6,10 @@ import Observation
 ///
 /// The tree, and each element's layer, are made once. Laying out again only moves the layers,
 /// so they keep their state. There are two reasons to lay out again: the space changes, or a
-/// model value that affects sizes does (`.text(\.title)`, `.show(\.hasTasks)`, the style sheet). Values that only controls
-/// read (`.toggle(\.isOn)`, `.enable(\.canFinish)`) redraw them, with no layout.
+/// model value that affects sizes does (`.text(\.title)`, `.show(\.hasTasks)`, the style sheet).
+/// Only the elements that this changes, and those around them, are measured again. If it was only
+/// a colour, nothing is. Values that only controls read (`.toggle(\.isOn)`, `.enable(\.canFinish)`)
+/// redraw them, with no layout.
 @MainActor
 public final class Layout<Model: AnyObject & Observable> {
     public let model: Model
@@ -88,10 +90,13 @@ public final class Layout<Model: AnyObject & Observable> {
     @discardableResult
     public func arrange(in rect: Rect, scale: Double = 1, shrinkingTo minShrink: Double = 1) -> Bool {
         defer { focus.layoutChanged() }
-        if let last, last.rect == rect, last.scale == scale, last.minShrink == minShrink, !modelChanged.isSet { return last.fits }
+        var isChanged = false
+        if last == nil || modelChanged.isSet {
+            modelChanged.isSet = false
+            isChanged = readModel()
+        }
+        if let last, last.rect == rect, last.scale == scale, last.minShrink == minShrink, !isChanged { return last.fits }
         layoutCount += 1
-        modelChanged.isSet = false
-        readModel()
         var shrink = 1.0, fits = settle(in: rect, shrink)
         if !fits, minShrink > 0, minShrink < 1 {
             shrink = minShrink
@@ -124,11 +129,12 @@ public final class Layout<Model: AnyObject & Observable> {
     }
 
     /// Reads the values that affect sizes. When one changes, the next `arrange` lays
-    /// out again, and a frame is requested so that there is one.
-    private func readModel() {
+    /// out again, and a frame is requested so that there is one. Returns whether anything did
+    /// change that can move or resize something.
+    private func readModel() -> Bool {
         withObservationTracking {
             let sheet = sheet()
-            root.readModel(sheet, inside: sheet.text)
+            return root.readModel(sheet, inside: sheet.text)
         } onChange: { [weak self, modelChanged] in
             modelChanged.isSet = true  // at once: a frame may be drawn before the task runs
             Task { @MainActor in self?.context?.frames.requestFrame() }

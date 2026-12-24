@@ -63,6 +63,11 @@ final class Junction {
     /// In the coordinates of the rect given to `Layout.arrange`.
     private(set) var rect = Rect.zero
 
+    /// Which steps of the layout have to run even if they are given the same as last time. A
+    /// change in an element makes the first one necessary for it and all those around it, and
+    /// each step that runs makes the next one necessary. The rest of the tree keeps its results.
+    private var needsWidth = true, needsPlaceX = true, needsHeight = true, needsPlaceY = true
+
     init<Model>(_ element: UIElement<Model>, model: @escaping @MainActor () -> Model) {
         children = element.makeChildren(model)
         readArrangement = { element.arrangement(model(), $0) }
@@ -97,39 +102,55 @@ final class Junction {
     }
 
     /// The children that are there, as far as the arrangement is concerned.
-    private var shownChildren: [Junction] { children.filter { $0.isShown && (fitting == nil || $0 === fitting) } }
+    var shownChildren: [Junction] { children.filter { $0.isShown && (fitting == nil || $0 === fitting) } }
 
     /// The layers of this element and those in it, in the order they were described.
     var hosts: [HostLayer] { (host.map { [$0] } ?? []) + children.flatMap(\.hosts) }
 
-    /// Reads what sizes depend on. `text` is the style of the text around this element.
-    func readModel(_ sheet: StyleSheet, inside text: TextStyle) {
+    /// Reads what sizes depend on. `text` is the style of the text around this element. Returns
+    /// whether anything changed that can move or resize something: a new colour can't.
+    func readModel(_ sheet: StyleSheet, inside text: TextStyle) -> Bool {
+        let wasShown = isShown
         isShown = readShown()
-        guard isShown else { return }  // what's inside may not make sense now
+        guard isShown else { return wasShown }  // what's inside may not make sense now
+        var isChanged = !wasShown
         let tags = readTags(), new = sheet.style(tags, inside: text)
         UnknownTags.check(tags, in: sheet)
         if new != style {  // observed: only a real change should redraw
+            if new.padding != style.padding || new.minSize != style.minSize { isChanged = true }
             style = new
             currentStyle.value = new
         }
-        arrangement = scroll.map { ScrollArrangement(offset: $0.offset) } ?? readArrangement(style)
-        if let readRows { updateRows(readRows(rows)) }
-        for child in children { child.readModel(sheet, inside: style.text) }
+        let newArrangement: any Arrangement = scroll.map { ScrollArrangement(offset: $0.offset) } ?? readArrangement(style)
+        if !newArrangement.equals(arrangement) {
+            arrangement = newArrangement
+            isChanged = true
+        }
+        if let readRows, updateRows(readRows(rows)) { isChanged = true }
+        for child in children where child.readModel(sheet, inside: style.text) { isChanged = true }
+        if isChanged { needsWidth = true }
+        return isChanged
     }
 
-    /// Replaces a list's children, and takes away the layers of those that are gone.
-    private func updateRows(_ new: Rows) {
+    /// Replaces a list's children, and takes away the layers of those that are gone. Returns
+    /// whether they are different ones, or in a different order.
+    private func updateRows(_ new: Rows) -> Bool {
+        guard !new.map(\.row).elementsEqual(children, by: ===) else { return false }
         let old = rows
         rows = Dictionary(uniqueKeysWithValues: new.map { ($0.item, $0.row) })
         children = new.map(\.row)
         for (id, row) in old where rows[id] == nil {
             for layer in row.layers ?? [] { group?.remove(layer) }
         }
+        return true
     }
 
     // The four steps of `Arrangement`, over the whole tree: up, down, up, down.
 
     func measureWidth() -> Extent {
+        guard needsWidth else { return width }
+        needsWidth = false
+        needsPlaceX = true
         fitting = nil
         let widths = shownChildren.map { $0.measureWidth() }
         if showsFirstFitting, let first = widths.first {
@@ -143,9 +164,13 @@ final class Junction {
     }
 
     func placeX(_ segment: Segment) {
+        guard needsPlaceX || segment != Segment(start: rect.x, length: rect.width) else { return }
+        if needsPlaceX || segment.length != rect.width { needsHeight = true }
+        needsPlaceX = false
         rect.x = segment.start
         rect.width = segment.length
         if showsFirstFitting {
+            fitting = nil
             let versions = shownChildren
             fitting = versions.first { $0.width.preferred <= rect.width + 0.01 } ?? versions.last
         }
@@ -158,6 +183,9 @@ final class Junction {
     }
 
     func measureHeight() -> Extent {
+        guard needsHeight else { return height }
+        needsHeight = false
+        needsPlaceY = true
         contentHeight = arrangement.height(at: insideX.length, children: shownChildren.map { $0.measureHeight() })
         height = Style.outer(contentHeight, padding: style.padding.vertical, minimum: style.minSize.height)
         return height
@@ -169,6 +197,8 @@ final class Junction {
     }
 
     func placeY(_ segment: Segment) {
+        guard needsPlaceY || segment != Segment(start: rect.y, length: rect.height) else { return }
+        needsPlaceY = false
         rect.y = segment.start
         rect.height = segment.length
         let shown = shownChildren

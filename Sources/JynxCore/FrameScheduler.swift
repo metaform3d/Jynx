@@ -24,6 +24,8 @@ public final class FrameScheduler {
     }
 
     private var requested = true  // the first frame
+    /// How many frames have been started.
+    public private(set) var frameCount = 0
     private var animations = 0
     public private(set) weak var parent: FrameScheduler?
     private var children: [WeakScheduler] = []
@@ -75,6 +77,7 @@ public final class FrameScheduler {
     /// Requests made while drawing that frame schedule the next one.
     public func frameWillRender() {
         requested = false
+        frameCount += 1
     }
 
     fileprivate func endAnimation() {
