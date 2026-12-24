@@ -1,4 +1,5 @@
 import Jynx
+import Observation
 
 /// What applies to an element from outside it, whatever its model.
 @MainActor
@@ -6,9 +7,17 @@ struct Surroundings {
     let app: AppContext
     /// Whether everything around the element is enabled.
     var isEnabled: @MainActor () -> Bool = { true }
-    let theme: @MainActor () -> Theme
+    let sheet: @MainActor () -> StyleSheet
     let focus: KeyboardFocus
     var startsFocused = false
+
+    var theme: @MainActor () -> Theme { { [sheet] in sheet().theme } }
+}
+
+/// An element's style, where its layer can observe it.
+@Observable @MainActor
+private final class CurrentStyle {
+    var value = Style()
 }
 
 /// An element in the live tree, tied to where its model is found. The model's type isn't part of this one, so
@@ -21,7 +30,8 @@ final class Junction {
     /// Fixed, except in a list.
     private(set) var children: [Junction]
     // The element's parts, each looking up the model when called.
-    private let readArrangement: @MainActor () -> any Arrangement
+    private let readArrangement: @MainActor (Style) -> any Arrangement
+    private let readTags: @MainActor () -> [StyleTag]
     private let readRows: (@MainActor (_ old: [ObjectIdentifier: Junction]) -> Rows)?
     private let readShown: @MainActor () -> Bool
     private let modelID: @MainActor () -> ObjectIdentifier
@@ -36,6 +46,8 @@ final class Junction {
     private var fitting: Junction?
 
     private var arrangement: any Arrangement = Border(.zero)  // until `readModel`
+    private var style = Style()
+    private let currentStyle = CurrentStyle()
     private var host: HostLayer?
     /// What this element and those in it put in the layers around them. Nil until made.
     private var layers: [any Layer]?
@@ -46,12 +58,17 @@ final class Junction {
     private var makeRowLayers: (@MainActor (Junction) -> [any Layer])?
     private(set) var isShown = true
     private var width = Extent(min: 0), height = Extent(min: 0)
+    /// What the arrangement needs, without the style's padding and minimum size.
+    private var contentWidth = Extent(min: 0), contentHeight = Extent(min: 0)
     /// In the coordinates of the rect given to `Layout.arrange`.
     private(set) var rect = Rect.zero
 
     init<Model>(_ element: UIElement<Model>, model: @escaping @MainActor () -> Model) {
         children = element.makeChildren(model)
-        readArrangement = { element.arrangement(model()) }
+        readArrangement = { element.arrangement(model(), $0) }
+        readTags = {
+            element.tags.isEmpty ? [] : element.tags.filter { $0.when.map { model()[keyPath: $0] } ?? true }.map(\.tag)
+        }
         readShown = { element.isShown?(model()) ?? true }
         modelID = { ObjectIdentifier(model()) }
         if let read = element.readRows {
@@ -68,7 +85,10 @@ final class Junction {
             readEnabled = nil
         }
         if let make = element.makeLayer {
-            makeLayer = { around in make(LayerContext(app: around.app, findModel: model, isEnabled: around.isEnabled, theme: around.theme)) }
+            makeLayer = { [currentStyle] around in
+                make(LayerContext(app: around.app, findModel: model, isEnabled: around.isEnabled, theme: around.theme,
+                                  style: { currentStyle.value }))
+            }
         } else if let scroll {
             makeLayer = { around in ScrollLayer(scroll, theme: around.theme) }
         } else {
@@ -82,12 +102,18 @@ final class Junction {
     /// The layers of this element and those in it, in the order they were described.
     var hosts: [HostLayer] { (host.map { [$0] } ?? []) + children.flatMap(\.hosts) }
 
-    func readModel() {
+    /// Reads what sizes depend on. `text` is the style of the text around this element.
+    func readModel(_ sheet: StyleSheet, inside text: TextStyle) {
         isShown = readShown()
         guard isShown else { return }  // what's inside may not make sense now
-        arrangement = scroll.map { ScrollArrangement(offset: $0.offset) } ?? readArrangement()
+        let new = sheet.style(readTags(), inside: text)
+        if new != style {  // observed: only a real change should redraw
+            style = new
+            currentStyle.value = new
+        }
+        arrangement = scroll.map { ScrollArrangement(offset: $0.offset) } ?? readArrangement(style)
         if let readRows { updateRows(readRows(rows)) }
-        for child in children { child.readModel() }
+        for child in children { child.readModel(sheet, inside: style.text) }
     }
 
     /// Replaces a list's children, and takes away the layers of those that are gone.
@@ -107,10 +133,11 @@ final class Junction {
         let widths = shownChildren.map { $0.measureWidth() }
         if showsFirstFitting, let first = widths.first {
             // With more than the first one prefers, that one is shown, so its stretch counts.
-            width = Extent(min: widths.map(\.min).min()!, preferred: first.preferred, stretch: first.stretch)
+            contentWidth = Extent(min: widths.map(\.min).min()!, preferred: first.preferred, stretch: first.stretch)
         } else {
-            width = arrangement.width(children: widths)
+            contentWidth = arrangement.width(children: widths)
         }
+        width = Style.outer(contentWidth, padding: style.padding.horizontal, minimum: style.minSize.width)
         return width
     }
 
@@ -122,24 +149,32 @@ final class Junction {
             fitting = versions.first { $0.width.preferred <= rect.width + 0.01 } ?? versions.last
         }
         let shown = shownChildren
-        let parts = arrangement.placeX(in: rect.width, children: shown.map(\.width))
+        let inside = insideX
+        let parts = arrangement.placeX(in: inside.length, children: shown.map(\.width))
         for (child, part) in zip(shown, parts) {
-            child.placeX(Segment(start: rect.x + part.start, length: part.length))
+            child.placeX(Segment(start: rect.x + inside.start + part.start, length: part.length))
         }
     }
 
     func measureHeight() -> Extent {
-        height = arrangement.height(at: rect.width, children: shownChildren.map { $0.measureHeight() })
+        contentHeight = arrangement.height(at: insideX.length, children: shownChildren.map { $0.measureHeight() })
+        height = Style.outer(contentHeight, padding: style.padding.vertical, minimum: style.minSize.height)
         return height
+    }
+
+    /// Where the arrangement puts the children, from the element's left edge.
+    private var insideX: Segment {
+        Style.inner(contentWidth, in: rect.width, before: style.padding.left, after: style.padding.right, minimum: style.minSize.width)
     }
 
     func placeY(_ segment: Segment) {
         rect.y = segment.start
         rect.height = segment.length
         let shown = shownChildren
-        let parts = arrangement.placeY(in: rect.height, children: shown.map(\.height))
+        let inside = Style.inner(contentHeight, in: rect.height, before: style.padding.top, after: style.padding.bottom, minimum: style.minSize.height)
+        let parts = arrangement.placeY(in: inside.length, children: shown.map(\.height))
         for (child, part) in zip(shown, parts) {
-            child.placeY(Segment(start: rect.y + part.start, length: part.length))
+            child.placeY(Segment(start: rect.y + inside.start + part.start, length: part.length))
         }
     }
 

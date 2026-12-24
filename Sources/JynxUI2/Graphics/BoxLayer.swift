@@ -1,0 +1,27 @@
+import Jynx
+import Observation
+
+/// Draws the fill and outline of a tagged element's style, behind what is in it. The pointer
+/// goes through it unless there is a fill.
+@Observable @MainActor
+final class BoxLayer: PlaceableLayer, CachedDrawing {
+    let cache = DrawCache()
+    var placement = LayerPlacement.fill
+    @ObservationIgnored private let style: @MainActor () -> Style
+
+    init(style: @escaping @MainActor () -> Style) { self.style = style }
+
+    func hitTest(x: Double, y: Double) -> Bool { style().fill != nil }
+
+    func draw(_ target: SharedDrawContext) {
+        let canvas = target.canvas, bounds = target.bounds, style = style()
+        if let fill = style.fill {
+            canvas.fillRoundedRect(x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height, radius: style.cornerRadius, color: fill)
+        }
+        if let outline = style.outline {
+            let line = outline.width
+            canvas.strokeRoundedRect(x: bounds.x + line / 2, y: bounds.y + line / 2, width: bounds.width - line, height: bounds.height - line,
+                                     radius: max(0, style.cornerRadius - line / 2), color: outline.color, lineWidth: line)
+        }
+    }
+}

@@ -1,7 +1,7 @@
 import Jynx
 import Observation
 
-/// What an element's layer is made with: the app, access to the model, and the theme.
+/// What an element's layer is made with: the app, access to the model, and how it should look.
 @MainActor
 public struct LayerContext<Model: AnyObject & Observable> {
     public let app: AppContext
@@ -15,6 +15,10 @@ public struct LayerContext<Model: AnyObject & Observable> {
     public let isEnabled: @MainActor () -> Bool
     /// The colours to draw with now.
     public let theme: @MainActor () -> Theme
+
+    /// The element's style now, worked out from its tags. For drawing: read there, a change
+    /// redraws the layer.
+    public let style: @MainActor () -> Style
 
     /// The state for a look to draw.
     public func state(isPressed: Bool = false, isHovered: Bool = false) -> ControlState {

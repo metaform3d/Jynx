@@ -6,7 +6,7 @@ import Observation
 ///
 /// The tree, and each element's layer, are made once. Laying out again only moves the layers,
 /// so they keep their state. There are two reasons to lay out again: the space changes, or a
-/// model value that affects sizes does (`.text(\.title)`, `.show(\.hasTasks)`). Values that only controls
+/// model value that affects sizes does (`.text(\.title)`, `.show(\.hasTasks)`, the style sheet). Values that only controls
 /// read (`.toggle(\.isOn)`, `.enable(\.canFinish)`) redraw them, with no layout.
 @MainActor
 public final class Layout<Model: AnyObject & Observable> {
@@ -24,21 +24,32 @@ public final class Layout<Model: AnyObject & Observable> {
     private(set) var layoutCount = 0
     private weak var context: AppContext?
 
-    private let theme: @MainActor () -> Theme
+    private let sheet: @MainActor () -> StyleSheet
 
-    /// Inside another layout, that one's theme is used instead of `theme`.
+    /// What the elements' tags look like is in `style`. Inside another layout, that one's is
+    /// used instead.
+    public convenience init(_ model: Model, style: StyleSheet, _ element: UIElement<Model>) {
+        self.init(model: model, sheet: { style }, element)
+    }
+
+    /// A UI whose style sheet is in the model, so it can change.
+    public convenience init(_ model: Model, style: KeyPath<Model, StyleSheet>, _ element: UIElement<Model>) {
+        self.init(model: model, sheet: { model[keyPath: style] }, element)
+    }
+
+    /// A UI that uses no tags.
     public convenience init(_ model: Model, theme: Theme = .light, _ element: UIElement<Model>) {
-        self.init(model: model, theme: { theme }, element)
+        self.init(model, style: StyleSheet(theme), element)
     }
 
-    /// A UI whose theme is in the model, so it can change.
+    /// The same with the theme in the model, so it can change.
     public convenience init(_ model: Model, theme: KeyPath<Model, Theme>, _ element: UIElement<Model>) {
-        self.init(model: model, theme: { model[keyPath: theme] }, element)
+        self.init(model: model, sheet: { StyleSheet(model[keyPath: theme]) }, element)
     }
 
-    private init(model: Model, theme: @escaping @MainActor () -> Theme, _ element: UIElement<Model>) {
+    private init(model: Model, sheet: @escaping @MainActor () -> StyleSheet, _ element: UIElement<Model>) {
         self.model = model
-        self.theme = theme
+        self.sheet = sheet
         self.element = element
         root = Junction(element, model: { model })
         focus.findControls = { [weak root] in root?.hosts ?? [] }
@@ -52,12 +63,12 @@ public final class Layout<Model: AnyObject & Observable> {
     func layer(in context: AppContext) -> LayoutLayer {
         if let layer { return layer }
         self.context = context
-        focus.drawRing = { [theme] target in
-            let bounds = target.bounds, theme = theme()
+        focus.drawRing = { [sheet] target in
+            let bounds = target.bounds, theme = sheet().theme
             target.canvas.strokeRoundedRect(x: bounds.x - 1, y: bounds.y - 1, width: bounds.width + 2, height: bounds.height + 2,
                                             radius: theme.cornerRadius + 1, color: theme.focusRing, lineWidth: 2)
         }
-        let layer = LayoutLayer(context, root.makeLayers(in: Surroundings(app: context, theme: theme, focus: focus)), focus: focus)
+        let layer = LayoutLayer(context, root.makeLayers(in: Surroundings(app: context, sheet: sheet, focus: focus)), focus: focus)
         self.layer = layer
         last = nil  // new layers haven't been placed
         return layer
@@ -117,7 +128,8 @@ public final class Layout<Model: AnyObject & Observable> {
     /// out again, and a frame is requested so that there is one.
     private func readModel() {
         withObservationTracking {
-            root.readModel()
+            let sheet = sheet()
+            root.readModel(sheet, inside: sheet.text)
         } onChange: { [weak self, modelChanged] in
             modelChanged.isSet = true  // at once: a frame may be drawn before the task runs
             Task { @MainActor in self?.context?.frames.requestFrame() }

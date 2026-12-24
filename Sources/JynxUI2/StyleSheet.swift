@@ -17,7 +17,7 @@ public struct StyleTag: Hashable, Sendable {
 ///
 ///     extension StyleSheet {
 ///         static func app(_ theme: Theme) -> StyleSheet {
-///             var sheet = StyleSheet(text: TextStyle(color: theme.text))
+///             var sheet = StyleSheet(theme)
 ///             sheet.add(.button) { $0.fill = theme.accent; $0.text.color = theme.onAccent }
 ///             sheet.add(.secondary) { $0.fill = theme.control; $0.text.color = theme.text }
 ///             sheet.add(.hovered) { $0.fill = $0.fill?.mixed(with: .black, 0.08) }
@@ -30,11 +30,19 @@ public struct StyleTag: Hashable, Sendable {
 public struct StyleSheet: Sendable {
     public typealias Change = @Sendable (inout Style) -> Void
 
+    /// The colours for controls that draw with a theme.
+    public var theme: Theme
     /// For the outermost elements, which have nothing to get theirs from.
     public var text: TextStyle
+    /// Between the children of any stack or grid, unless a tag on it says otherwise.
+    public var gap = Size(width: 8, height: 8)
     private var changes: [StyleTag: [Change]] = [:]
 
-    public init(text: TextStyle = TextStyle()) { self.text = text }
+    /// A sheet without tags, which uses the theme's text.
+    public init(_ theme: Theme = .light) {
+        self.theme = theme
+        text = TextStyle(theme)
+    }
 
     /// Adds to what `tag` changes. It comes after what the tag changed already, so a variation
     /// of a sheet only has to say what is different:
@@ -60,6 +68,7 @@ public struct StyleSheet: Sendable {
     /// something never moves the rest.
     public func style(_ tags: [StyleTag], states: [StyleTag] = [], inside text: TextStyle? = nil) -> Style {
         var style = Style(text: text ?? self.text)
+        style.gap = gap
         apply(tags, to: &style)
         guard !states.isEmpty else { return style }
 

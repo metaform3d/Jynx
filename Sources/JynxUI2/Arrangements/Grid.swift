@@ -59,15 +59,24 @@ extension Extent {
 extension UIElement {
     /// Rows and columns, filled in reading order. A column stretches if something in it does.
     /// `.empty` leaves a cell blank. A child hidden with `show` isn't there, so those after
-    /// it move up.
-    public static func grid(columns: Int, gap: Double = 8, rowGap: Double? = nil, alignment: Alignment = .start,
+    /// it move up. Without `gap`, the style sheet says how much space there is; `rowGap` is
+    /// the same as `gap` unless given.
+    public static func grid(columns: Int, gap: Double? = nil, rowGap: Double? = nil, alignment: Alignment = .start,
                             _ children: [UIElement]) -> UIElement {
-        UIElement(GridArrangement(columns: columns, gap: gap, rowGap: rowGap, alignment: alignment), children)
+        grid(columns, isEqual: false, gap, rowGap, alignment, children)
     }
 
     /// A grid whose columns all have the same width, and fill the width there is.
-    public static func grid(equalColumns: Int, gap: Double = 8, rowGap: Double? = nil, alignment: Alignment = .center,
+    public static func grid(equalColumns: Int, gap: Double? = nil, rowGap: Double? = nil, alignment: Alignment = .center,
                             _ children: [UIElement]) -> UIElement {
-        UIElement(GridArrangement(columns: equalColumns, isEqual: true, gap: gap, rowGap: rowGap, alignment: alignment), children)
+        grid(equalColumns, isEqual: true, gap, rowGap, alignment, children)
+    }
+
+    private static func grid(_ columns: Int, isEqual: Bool, _ gap: Double?, _ rowGap: Double?, _ alignment: Alignment,
+                             _ children: [UIElement]) -> UIElement {
+        UIElement(children) { style in
+            GridArrangement(columns: columns, isEqual: isEqual, gap: gap ?? style.gap.width, rowGap: rowGap ?? gap ?? style.gap.height,
+                            alignment: alignment)
+        }
     }
 }

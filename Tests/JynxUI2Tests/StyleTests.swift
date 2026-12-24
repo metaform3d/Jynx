@@ -14,7 +14,7 @@ extension StyleTag {
 
 extension StyleSheet {
     fileprivate static func app(_ theme: Theme) -> StyleSheet {
-        var sheet = StyleSheet(text: TextStyle(color: theme.text))
+        var sheet = StyleSheet(theme)
         sheet.add(.button) {
             $0.padding = EdgeInsets(horizontal: 14, vertical: 7)
             $0.fill = theme.accent

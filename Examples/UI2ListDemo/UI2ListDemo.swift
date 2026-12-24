@@ -47,6 +47,25 @@ extension TodoModel {
     var isEmpty: Bool { tasks.items.isEmpty }
 }
 
+extension StyleTag {
+    static let page = StyleTag("page")
+    static let row = StyleTag("row")
+    static let title = StyleTag("title")
+    static let info = StyleTag("info")
+}
+
+/// What the layout's tags look like.
+extension StyleSheet {
+    static func app(_ theme: Theme) -> StyleSheet {
+        var sheet = StyleSheet(theme)
+        sheet.add(.page) { $0.padding = EdgeInsets(all: 20); $0.gap.height = 14 }
+        sheet.add(.row) { $0.padding = EdgeInsets(horizontal: 10, vertical: 7); $0.fill = theme.surface; $0.cornerRadius = 8 }
+        sheet.add(.title) { $0.text.size = 20 }
+        sheet.add(.info) { $0.text.color = theme.mutedText }
+        return sheet
+    }
+}
+
 /// An editable list: the model says how it can be edited, and makes the changes.
 @main
 struct UI2ListDemo: App {
@@ -57,18 +76,16 @@ struct UI2ListDemo: App {
 
     init(context: AppContext) {
         self.context = context
-        let row: UIElement<Todo> = .hStack([.toggle(\.isDone), .text(\.title), .hSpacer()])
-            .padding(horizontal: 10, vertical: 7)
-            .background(\.surface, cornerRadius: 8)
-        layout = Layout(TodoModel(), theme: .dark, .vStack(gap: 14, [
-            .hStack([.text("Tasks", size: 20), .hSpacer(), .text(\.status), .text("Edit"), .toggle(\.tasks.isEditing)]),
+        let row: UIElement<Todo> = .hStack(.row, [.toggle(\.isDone), .text(\.title), .hSpacer()])
+        layout = Layout(TodoModel(), style: .app(.dark), .vStack(.page, [
+            .hStack([.text("Tasks", .title), .hSpacer(), .text(\.status, .info), .text("Edit"), .toggle(\.tasks.isEditing)]),
             .list(row, \.tasks),
-            .text("Nothing to do!").show(\.isEmpty),
+            .text("Nothing to do!", .info).show(\.isEmpty),
             .hStack([
                 .button("Add") { $0.add() },
                 .button("Clear done") { $0.clearDone() }.enable(\.hasDone),
             ]),
-        ]).padding(20))
+        ]))
         layout.show(in: context)
     }
 

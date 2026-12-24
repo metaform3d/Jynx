@@ -17,7 +17,7 @@ The top folder has the protocols, and the general code that works with anything 
 |---|---|
 | `UIElement`, `LayerContext` | Describing a UI |
 | `Arrangement`, `Extent` | Layout: the protocol, and lengths in one dimension |
-| `Style`, `StyleSheet` | How things look, by tags (not connected to layouts yet) |
+| `Style`, `StyleSheet` | How things look, by tags |
 | `PlaceableLayer`, `Looks`, `ListModel` | The other protocols to conform to |
 | `Layout`, `Junction` | The live tree and the layout process |
 | `HostLayer`, `LayoutLayer`, `Modal`, `KeyboardFocus` | Connecting it to the app's layers and input |
@@ -310,8 +310,7 @@ UI2CalendarDemo per frame, on a CPU at full speed: 14.2 ms at first, 6.0 with sh
 *2026-12-23*
 
 To replace the numbers in layouts (`gap: 14`, `cornerRadius: 8`) with names for what things are:
-`.vStack(.dialog, [...])`. So far there is only the part that works out a style, with its tests.
-No element uses it yet.
+`.vStack(.dialog, [...])`. Examples/UI2ListDemo is written this way.
 
 - **A `StyleTag` is a name, and a `StyleSheet` says what it changes** in a `Style`, a struct with values
   of different types. The change is a function, so it touches only what it mentions, and can adjust
@@ -325,7 +324,20 @@ No element uses it yet.
 - **A variation is a sheet with more added to it,** as for touch, where buttons are larger and farther
   apart. Layouts don't change. `Theme` stays, as the colours a sheet is made from.
 
-Next: stacks and text take tags, then buttons and their states. Later: properties that apps add.
+In layouts, *2026-12-24*:
+
+- **Any element can have tags:** `.vStack(.page, [...])`, `.text("Tasks", .title)`, or `.tag(...)` after it,
+  which also takes a condition: `.tag(.done, when: \.isDone)`. On a stack or grid they are its own, so
+  they set its gap. Around anything else there is a box, as with `padding`.
+- **`Layout(model, style: .app(.dark), ...)`,** or `style: \.sheet` for one in the model. `theme:` is short
+  for a sheet without tags, so layouts without them look as before.
+- **Styles are worked out during a layout,** from the outside in, and kept until the next. So a new sheet
+  or theme lays out again, where a new theme used to redraw only.
+- **What the layout says goes before the sheet:** `gap:`, `size:` and `color:` still work, for exceptions.
+- **The gap of an untagged stack or grid** is the sheet's `gap`, 8 unless it says otherwise.
+
+Next: buttons and their states. Until then, controls draw with the sheet's `theme`. Later: other
+controls, and properties that apps add.
 
 ## Open
 
@@ -334,5 +346,7 @@ Next: stacks and text take tags, then buttons and their states. Later: propertie
 - Scrolling to a control that Tab reaches outside the visible part.
 - Reordering and deleting list rows with the keyboard.
 - The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.
+- A tag on a list goes on a box around it, so it can't set the gap between rows; `gap:` can.
+- A tag the sheet doesn't have is ignored without a word.
 - Behaviors that differ by item (one that can't be deleted), and selecting rows.
 - `Theme`, `Binding`, `Size`, `EdgeInsets`, `Alignment` and `Axis` still come from JynxUI.

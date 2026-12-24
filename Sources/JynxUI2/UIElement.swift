@@ -20,7 +20,7 @@ import Observation
 public struct UIElement<Model: AnyObject & Observable> {
     public typealias MakeLayer = @MainActor (LayerContext<Model>) -> any PlaceableLayer
 
-    let arrangement: @MainActor (Model) -> any Arrangement
+    let arrangement: @MainActor (Model, Style) -> any Arrangement
     /// Makes the live children. They look the model up each time they need it, since it can
     /// become a different object (see `layout(_:_:)`).
     let makeChildren: @MainActor (_ model: @escaping @MainActor () -> Model) -> [Junction]
@@ -33,14 +33,18 @@ public struct UIElement<Model: AnyObject & Observable> {
     var showsFirstFitting = false
     /// What is in it may have the keyboard at first.
     var canStartFocused = false
-    let makeLayer: MakeLayer?
+    var makeLayer: MakeLayer?
+    var tags: [(tag: StyleTag, when: KeyPath<Model, Bool>?)] = []
+    /// Tags go on the element itself, not on one around it. Only for one without its own layer,
+    /// since its style is drawn by one.
+    private var takesTags = false
     var enabledPath: KeyPath<Model, Bool>?
     var isShown: (@MainActor (Model) -> Bool)?
 
     /// `layer` makes the layer that draws this element and takes its input. It is called once,
     /// when the UI is first shown. The children's layers go on top of it.
     public init(_ arrangement: any Arrangement, _ children: [UIElement] = [], layer: MakeLayer? = nil) {
-        self.arrangement = { _ in arrangement }
+        self.arrangement = { _, _ in arrangement }
         makeChildren = { model in children.map { Junction($0, model: model) } }
         makeLayer = layer
     }
@@ -49,14 +53,30 @@ public struct UIElement<Model: AnyObject & Observable> {
     /// out again when the value changes.
     public init<Value>(sizedBy path: KeyPath<Model, Value>, _ arrangement: @escaping @MainActor (Value) -> any Arrangement,
                        _ children: [UIElement] = [], layer: MakeLayer? = nil) {
-        self.arrangement = { arrangement($0[keyPath: path]) }
+        self.arrangement = { model, _ in arrangement(model[keyPath: path]) }
         makeChildren = { model in children.map { Junction($0, model: model) } }
+        makeLayer = layer
+    }
+
+    /// An element whose arrangement depends on its own style, as a stack's does on the gap. The
+    /// padding and minimum size are applied around the arrangement, so it needn't know them.
+    public init(_ children: [UIElement] = [], styled arrangement: @escaping @MainActor (Style) -> any Arrangement) {
+        self.arrangement = { _, style in arrangement(style) }
+        makeChildren = { model in children.map { Junction($0, model: model) } }
+        makeLayer = nil
+        takesTags = true
+    }
+
+    /// The most general one, for elements whose arrangement depends on both.
+    init(reading arrangement: @escaping @MainActor (Model, Style) -> any Arrangement, layer: MakeLayer?) {
+        self.arrangement = arrangement
+        makeChildren = { _ in [] }
         makeLayer = layer
     }
 
     /// An element around one for another model, which `find` gets from this one's.
     private init<Other>(around element: UIElement<Other>, _ find: @escaping @MainActor (Model) -> Other) {
-        arrangement = { _ in Border(.zero) }
+        arrangement = { _, _ in Border(.zero) }
         makeChildren = { model in [Junction(element, model: { find(model()) })] }
         makeLayer = nil
     }
@@ -104,6 +124,23 @@ extension UIElement {
 // MARK: - Modifiers: each wraps the element in another one
 
 extension UIElement {
+    /// Says what the element is; the layout's `StyleSheet` says how that looks. They are applied
+    /// in the order written, after those it has, so `.hStack(.row, [...]).tag(.current)` is a
+    /// row changed by `current`.
+    public func tag(_ tags: StyleTag...) -> UIElement { tagged(tags.map { ($0, nil) }) }
+
+    /// A tag it has only while a value in the model is true. The UI is laid out again when that
+    /// changes, since the tag can change sizes.
+    public func tag(_ tag: StyleTag, when path: KeyPath<Model, Bool>) -> UIElement { tagged([(tag, path)]) }
+
+    func tagged(_ tags: [(StyleTag, KeyPath<Model, Bool>?)]) -> UIElement {
+        guard !tags.isEmpty else { return self }
+        var element = takesTags ? self : UIElement([self]) { _ in Border(.zero) }
+        element.tags += tags
+        element.makeLayer = { BoxLayer(style: $0.style) }
+        return element
+    }
+
     /// The element, and everything in it, is dimmed and takes no input while the value is false.
     public func enable(_ path: KeyPath<Model, Bool>) -> UIElement {
         var element = UIElement(Border(.zero), [self])

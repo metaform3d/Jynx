@@ -146,10 +146,11 @@ extension UIElement {
     ///     ... .list(row, \.tasks)
     ///
     /// The list says how it can be edited: see `ListModel`.
-    public static func list<List: ListModel>(_ row: UIElement<List.Item>, _ path: KeyPath<Model, List>, gap: Double = 8,
+    public static func list<List: ListModel>(_ row: UIElement<List.Item>, _ path: KeyPath<Model, List>, gap: Double? = nil,
                                              look: any ListLook = PlainListLook()) -> UIElement {
-        var rows = UIElement<List>(sizedBy: \.behaviors, { behaviors in
-            Inset(Stack(.vertical, gap: gap, alignment: .stretch),
+        var rows = UIElement<List>(reading: { list, style in
+            let behaviors = list.behaviors
+            return Inset(Stack(.vertical, gap: gap ?? style.gap.height, alignment: .stretch),
                   EdgeInsets(left: behaviors.contains(.move) ? look.gripWidth : 0,
                              right: behaviors.contains(.delete) ? look.deleteWidth : 0))
         }) { context in

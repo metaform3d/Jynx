@@ -31,11 +31,24 @@ public struct Stack: Arrangement {
 }
 
 extension UIElement {
-    public static func vStack(gap: Double = 8, alignment: Alignment = .start, _ children: [UIElement]) -> UIElement {
-        UIElement(Stack(.vertical, gap: gap, alignment: alignment), children)
+    /// A column. Without `gap`, the style sheet says how much space is between its children.
+    public static func vStack(gap: Double? = nil, alignment: Alignment = .start, _ children: [UIElement]) -> UIElement {
+        UIElement(children) { Stack(.vertical, gap: gap ?? $0.gap.height, alignment: alignment) }
     }
 
-    public static func hStack(gap: Double = 8, alignment: Alignment = .center, _ children: [UIElement]) -> UIElement {
-        UIElement(Stack(.horizontal, gap: gap, alignment: alignment), children)
+    /// A row. Without `gap`, the style sheet says how much space is between its children.
+    public static func hStack(gap: Double? = nil, alignment: Alignment = .center, _ children: [UIElement]) -> UIElement {
+        UIElement(children) { Stack(.horizontal, gap: gap ?? $0.gap.width, alignment: alignment) }
+    }
+
+    /// A column that looks as the style sheet says for `tag`: `.vStack(.dialog, [...])`. For
+    /// more tags, add `.tag(...)` after it.
+    public static func vStack(_ tag: StyleTag, alignment: Alignment = .start, _ children: [UIElement]) -> UIElement {
+        vStack(alignment: alignment, children).tag(tag)
+    }
+
+    /// A row that looks as the style sheet says for `tag`.
+    public static func hStack(_ tag: StyleTag, alignment: Alignment = .center, _ children: [UIElement]) -> UIElement {
+        hStack(alignment: alignment, children).tag(tag)
     }
 }
