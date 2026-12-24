@@ -15,7 +15,8 @@ public protocol BooleanLook {
 /// something it read while drawing changes: the bound value, its press state, its placement,
 /// or the theme.
 @Observable @MainActor
-public final class BooleanControl<Model: AnyObject & Observable>: PlaceableLayer, SharedDrawing {
+public final class BooleanControl<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
+    public let cache = DrawCache()
     public var placement = LayerPlacement.fill
     private var click = ClickTracker()
 

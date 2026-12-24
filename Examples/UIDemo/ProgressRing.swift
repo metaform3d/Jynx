@@ -4,7 +4,8 @@ import Observation
 
 /// A ring filled by a fraction, 0...1: custom drawing as an element of the app's own.
 @Observable @MainActor
-final class ProgressRingLayer: PlaceableLayer, SharedDrawing {
+final class ProgressRingLayer: PlaceableLayer, CachedDrawing {
+    let cache = DrawCache()
     var placement = LayerPlacement.fill
     @ObservationIgnored private let fraction: @MainActor () -> Double
     @ObservationIgnored private let theme: @MainActor () -> Theme

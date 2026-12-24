@@ -44,7 +44,8 @@ public struct TextFlow: Arrangement {
 
 /// Draws a `TextFlow`. The pointer goes through it, to whatever it labels.
 @Observable @MainActor
-public final class TextLayer: PlaceableLayer, SharedDrawing {
+public final class TextLayer: PlaceableLayer, CachedDrawing {
+    public let cache = DrawCache()
     public var placement = LayerPlacement.fill
     /// The exact width it was laid out at: `placement` is rounded to whole pixels.
     private var width = 0.0

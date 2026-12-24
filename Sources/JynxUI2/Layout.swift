@@ -1,6 +1,5 @@
 import Jynx
 import Observation
-import Synchronization
 
 /// A layer that a layout can place.
 @MainActor
@@ -39,7 +38,7 @@ public final class Layout<Model: AnyObject & Observable> {
     private var layer: LayoutLayer?
     private var last: (rect: Rect, scale: Double, minShrink: Double, fits: Bool)?
     /// A value that affects sizes changed since the last layout.
-    private let modelChanged = Flag()
+    private let modelChanged = AtomicFlag()
 
     /// How many layouts have run (for tests and debugging).
     private(set) var layoutCount = 0
@@ -143,14 +142,5 @@ public final class Layout<Model: AnyObject & Observable> {
             modelChanged.isSet = true  // at once: a frame may be drawn before the task runs
             Task { @MainActor in self?.context?.frames.requestFrame() }
         }
-    }
-}
-
-/// A Bool that can be set from any thread, as observation's `onChange` may be.
-private final class Flag: Sendable {
-    private let value = Atomic(false)
-    var isSet: Bool {
-        get { value.load(ordering: .acquiring) }
-        set { value.store(newValue, ordering: .releasing) }
     }
 }

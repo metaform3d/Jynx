@@ -7,7 +7,8 @@ import Observation
 /// caret and a double-click selects everything. Dragging, and Shift with a click or a caret
 /// key, selects a range. Enter runs the action.
 @Observable @MainActor
-public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer, SharedDrawing {
+public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
+    public let cache = DrawCache()
     public var placement = LayerPlacement.fill
     private var editor = LineEditor()
     private var isFocused = false

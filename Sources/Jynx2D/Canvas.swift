@@ -154,6 +154,35 @@ public final class Canvas: SharedCanvas {
     }
 }
 
+/// Finished triangles, ready to be drawn anywhere: see `SharedCanvas.recording`.
+package struct CanvasRecording {
+    /// Triangles in a row that need the same GPU state.
+    struct Batch {
+        let texture: GPUTexture
+        let filter: TextureFilter
+        let scissor: PixelRect?
+        let firstIndex: Int
+        var indexCount: Int
+    }
+    var mesh = Mesh()
+    var batches: [Batch] = []
+
+    package init() {}
+
+    init(mesh: Mesh, batches: [Batch]) {
+        self.mesh = mesh
+        self.batches = batches
+    }
+
+    package func isSame(as other: CanvasRecording) -> Bool {
+        mesh.indices == other.mesh.indices
+            && mesh.vertices.elementsEqual(other.mesh.vertices) {
+                $0.x == $1.x && $0.y == $1.y && $0.u == $1.u && $0.v == $1.v && $0.color == $1.color && $0.add == $1.add
+            }
+            && batches.elementsEqual(other.batches) { $0.texture === $1.texture && $0.filter == $1.filter && $0.scissor == $1.scissor }
+    }
+}
+
 /// The drawing half of a `Canvas`: shapes, paths, images and text, with a transform and a clip.
 /// It records; showing the result is up to whoever owns the canvas, so what is given one of
 /// these can only draw. See `Canvas` for coordinates and order.
@@ -169,13 +198,7 @@ public class SharedCanvas {
 
     // Recording.
     fileprivate var mesh = Mesh()
-    fileprivate struct Batch {
-        let texture: GPUTexture
-        let filter: TextureFilter
-        let scissor: PixelRect?
-        let firstIndex: Int
-        var indexCount: Int
-    }
+    fileprivate typealias Batch = CanvasRecording.Batch
     fileprivate var batches: [Batch] = []
     private let atlas: GlyphAtlas
 
@@ -469,6 +492,34 @@ public class SharedCanvas {
         stack = []
         draw()
         (self.transform, clipRect, stack) = old
+    }
+
+    /// Changes when the glyphs in earlier recordings are gone.
+    package var glyphGeneration: Int { atlas.generation }
+
+    /// What `draw` draws, kept apart instead of added to the canvas.
+    package func recording(transform: Transform2D, _ draw: () -> Void) -> CanvasRecording {
+        let (oldMesh, oldBatches) = (mesh, batches)
+        (mesh, batches) = (Mesh(), [])
+        record(transform: transform, clip: nil, draw)
+        defer { (mesh, batches) = (oldMesh, oldBatches) }
+        return CanvasRecording(mesh: mesh, batches: batches)
+    }
+
+    /// Adds a recording, moved by whole pixels.
+    package func add(_ recording: CanvasRecording, x: Int, y: Int, clip: PixelRect?) {
+        let firstIndex = mesh.indices.count
+        mesh.append(recording.mesh, dx: Float(x), dy: Float(y))
+        for batch in recording.batches {
+            var scissor = batch.scissor.map { PixelRect(x: $0.x + x, y: $0.y + y, width: $0.width, height: $0.height) }
+            if let clip { scissor = scissor?.intersection(clip) ?? clip }
+            if let last = batches.last, last.texture === batch.texture, last.filter == batch.filter, last.scissor == scissor {
+                batches[batches.count - 1].indexCount += batch.indexCount
+            } else {
+                batches.append(Batch(texture: batch.texture, filter: batch.filter, scissor: scissor,
+                                     firstIndex: firstIndex + batch.firstIndex, indexCount: batch.indexCount))
+            }
+        }
     }
 }
 

@@ -32,7 +32,8 @@ struct ScrollArrangement: Arrangement {
 
 /// The layer behind scrolling content: takes the wheel, and shows a bar.
 @Observable @MainActor
-final class ScrollLayer: PlaceableLayer, SharedDrawing {
+final class ScrollLayer: PlaceableLayer, CachedDrawing {
+    let cache = DrawCache()
     var placement = LayerPlacement.fill
     private var height = 0.0
     private var contentHeight = 0.0

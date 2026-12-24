@@ -158,6 +158,16 @@ public struct LayerGeometry: Equatable, Sendable {
         scale = placement.scale > 0 && placement.scale.isFinite ? placement.scale : 1
     }
 
+    /// The same, moved so that the rect starts at the app's top-left pixel.
+    var inCorner: LayerGeometry {
+        var moved = self
+        moved.rect.x = 0
+        moved.rect.y = 0
+        moved.originX -= rect.x
+        moved.originY -= rect.y
+        return moved
+    }
+
     /// The rect in the layer's own coordinates (from (-500, -500) to (500, 500) for the mini-map).
     public var bounds: Rect {
         Rect(x: (rect.x - originX) * scale, y: (rect.y - originY) * scale,

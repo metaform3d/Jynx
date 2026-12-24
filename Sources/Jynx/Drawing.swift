@@ -5,7 +5,10 @@ import JynxGPU
 /// Something that draws part of a frame, such as a `Layer`. How is up to it: conform to one of
 /// the protocols for a way of drawing, and write its `draw`.
 ///
-/// - `SharedDrawing`: shapes, text and images on a canvas. The usual choice.
+/// - `CachedDrawing`: shapes, text and images on a canvas, drawn again only when `@Observable`
+///   state they depend on changes. The usual choice.
+/// - `SharedDrawing`: the same, but drawn in every frame. For what changes in most frames
+///   anyway, or depends on something that isn't observable.
 /// - `PassDrawing`: render passes of its own, for anything else a GPU can do.
 ///
 /// Its `draw` is given what that way of drawing needs, and nothing else.
@@ -20,6 +23,8 @@ public enum DrawStrategy {
     /// Draws in a render pass shared with its neighbours: those drawn just before and after it,
     /// if they share too. The system begins and ends the pass.
     case shared(@MainActor (SharedDrawContext) -> Void)
+    /// The same, but what it drew is kept in the cache and used until that is out of date.
+    case cached(DrawCache, @MainActor (SharedDrawContext) -> Void)
     /// Records its own render passes, which ends any shared one.
     case pass(@MainActor (PassDrawContext) -> Void)
     /// Several drawings in order, each its own way, worked out from where the whole is. They
@@ -57,6 +62,21 @@ extension SharedDrawing {
     public var drawing: DrawStrategy { .shared { draw($0) } }
 }
 
+/// A `SharedDrawing` whose shapes are kept until something it depends on changes.
+///
+/// Its `draw` may use only what its layer never changes, `@Observable` state, and the
+/// `bounds` it is given. If it uses anything else that changes, it goes on showing the old
+/// drawing. Running with `JYNX_CHECK_CACHED=1` finds these mistakes.
+@MainActor
+public protocol CachedDrawing: SharedDrawing {
+    /// Keeps the drawing: `let cache = DrawCache()`.
+    var cache: DrawCache { get }
+}
+
+extension CachedDrawing {
+    public var drawing: DrawStrategy { .cached(cache) { draw($0) } }
+}
+
 /// Draws with render passes of its own: custom pipelines, depth, offscreen targets.
 @MainActor
 public protocol PassDrawing: Drawing {
@@ -74,6 +94,9 @@ extension PassDrawing {
 public struct SharedDrawContext {
     /// Draws in the layer's own coordinates. For use within `draw` only.
     public let canvas: SharedCanvas
+    /// Where the layer is, and how its coordinates map to the frame's pixels. A `CachedDrawing`
+    /// can be moved without drawing again, so it always gets this as if the layer were in the
+    /// frame's top-left corner.
     public let geometry: LayerGeometry
     /// The layer's rect in its own coordinates.
     public var bounds: Rect { geometry.bounds }
@@ -96,10 +119,12 @@ public struct PassDrawContext {
 final class DrawSequence {
     private let frame: GPUFrame
     private let canvas: Canvas
+    private let frames: FrameScheduler
 
-    init(_ frame: GPUFrame, canvas: Canvas) {
+    init(_ frame: GPUFrame, canvas: Canvas, frames: FrameScheduler) {
         self.frame = frame
         self.canvas = canvas
+        self.frames = frames
     }
 
     func draw(_ part: DrawPart) { draw(part, clip: nil) }
@@ -113,6 +138,14 @@ final class DrawSequence {
             canvas.record(transform: part.geometry.transform, clip: clip) {
                 draw(SharedDrawContext(canvas: canvas, geometry: part.geometry))
             }
+        case .cached(let cache, let draw):
+            let geometry = part.geometry.inCorner
+            let recording = cache.recording(for: DrawCache.Key(geometry: geometry, glyphs: canvas.glyphGeneration), frames: frames) {
+                canvas.recording(transform: geometry.transform) {
+                    draw(SharedDrawContext(canvas: canvas, geometry: geometry))
+                }
+            }
+            canvas.add(recording, x: Int(part.geometry.rect.x), y: Int(part.geometry.rect.y), clip: clip)
         case .pass(let draw):
             finish()  // what was recorded goes under it
             let frameClip = frame.clipRect

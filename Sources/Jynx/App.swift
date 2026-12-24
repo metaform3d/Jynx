@@ -146,6 +146,9 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
     public private(set) var app: A
     /// Time spent paused by `.onDemand` modals, left out of the app's `FrameTime`.
     private var pausedTime = 0.0
+    /// As of the last frame: which glyphs the canvas had, and whether that changed.
+    private var glyphGeneration = 0
+    private var glyphsWereLost = false
     private lazy var backdrop = ModalBackdrop(gpu: context.gpu)
     /// True while the app's `handle` or `update` runs. What it calls can send it events
     /// (showing a modal sends `pointerExit` and `focusLost`): those wait in `deferred` until
@@ -197,13 +200,19 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
         } else {
             drawLayers(layers[...], into: frame, geometries: geometries)
         }
+        // The glyphs were thrown away to make room, so text drawn before that is wrong. Draw
+        // again, but not for ever if there are too many for one frame.
+        let generation = context.canvas.glyphGeneration
+        if generation != glyphGeneration, !glyphsWereLost { context.frames.requestFrame() }
+        glyphsWereLost = generation != glyphGeneration
+        glyphGeneration = generation
     }
 
     /// Draws `layers` in order, with a fade under each modal that has one.
     private func drawLayers(_ layers: ArraySlice<any Layer>, into frame: GPUFrame,
                             geometries: [ObjectIdentifier: LayerGeometry]) {
         let modals = context.modals
-        let sequence = DrawSequence(frame, canvas: context.canvas)
+        let sequence = DrawSequence(frame, canvas: context.canvas, frames: context.frames)
         for (layer, part) in zip(layers, context.router.parts(layers, geometries)) {
             if let entry = modals.entry(for: layer), entry.options.contains(.fade) {
                 sequence.finish()

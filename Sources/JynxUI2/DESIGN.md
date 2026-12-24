@@ -262,9 +262,27 @@ Measured with 403 layers in UI2CalendarDemo (release, per frame): 14.4 ms before
 Of the 6.0, 2.7 is building shapes and text, which is what caching them could save, and most of
 the rest is going through the layers and working out where they are, which it wouldn't.
 
+## Step 12: cached drawing
+
+*2026-12-23*
+
+`CachedDrawing` is a `SharedDrawing` with one more line, `let cache = DrawCache()`. What it drew is
+kept as finished triangles, which are copied into the shared pass. All of JynxUI2's controls use it.
+
+- **It draws again when** something observable that it read changes, when its size or scale changes, or
+  when the glyph textures are cleared to make room. Moving it only shifts the triangles.
+- **It is drawn as if in the frame's corner,** so nothing about its position can get into the cache.
+- **The layer owns its cache,** so the two live equally long and nothing has to be looked up.
+- **The danger is state that isn't observable:** the layer would go on showing the old drawing. With
+  `JYNX_CHECK_CACHED=1` every cached layer is drawn again in each frame, and any that differ are
+  reported. The same goes for a `ButtonFace` or another look, as the control's layer caches it.
+
+UI2CalendarDemo per frame, on a CPU at full speed: 14.2 ms at first, 6.0 with shared passes, 3.6 with caching.
+
 ## Open
 
-- Cached drawing: keep a layer's shapes until something it read changes.
+- Working out where layers are in every frame, though they only move with a layout: now the
+  largest cost of drawing many (1.1 of 3.6 ms in the calendar).
 - Scrolling to a control that Tab reaches outside the visible part.
 - Reordering and deleting list rows with the keyboard.
 - The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.

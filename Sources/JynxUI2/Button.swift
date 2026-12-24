@@ -37,7 +37,8 @@ extension ButtonLook where Self == FilledButtonLook {
 }
 
 /// A button drawn by hand, in place of a title and a `ButtonLook`. It can show anything in
-/// the model: when something it read changes, the button is drawn again.
+/// the model: when something `@Observable` that it read changes, the button is drawn again.
+/// Until then its drawing is kept, so it mustn't depend on anything else that changes.
 ///
 ///     struct DayFace: ButtonFace {
 ///         let day: Int
@@ -57,7 +58,8 @@ public protocol ButtonFace<Model> {
 
 /// A layer that runs an action when clicked, or with Space or Enter.
 @Observable @MainActor
-public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer, SharedDrawing {
+public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
+    public let cache = DrawCache()
     public var placement = LayerPlacement.fill
     private var click = ClickTracker()
     @ObservationIgnored private let context: LayerContext<Model>

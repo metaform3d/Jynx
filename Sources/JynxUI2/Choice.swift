@@ -4,7 +4,8 @@ import Observation
 /// Picks one of several values by its title. This layer draws the buttons and takes the
 /// clicks; a row of padded texts does the layout. The arrow keys pick the next or previous one.
 @Observable @MainActor
-public final class ChoiceLayer<Model: AnyObject & Observable, Value: Equatable>: PlaceableLayer, SharedDrawing {
+public final class ChoiceLayer<Model: AnyObject & Observable, Value: Equatable>: PlaceableLayer, CachedDrawing {
+    public let cache = DrawCache()
     public var placement = LayerPlacement.fill
     /// One per value, around its text and padding.
     private var buttons: [Rect] = []

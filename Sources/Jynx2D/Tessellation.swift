@@ -28,6 +28,19 @@ struct Mesh {
         indices.removeAll(keepingCapacity: true)
     }
 
+    /// Adds a copy of `other`, moved by (dx, dy).
+    mutating func append(_ other: Mesh, dx: Float, dy: Float) {
+        let firstVertex = vertices.count, firstIndex = indices.count
+        vertices.append(contentsOf: other.vertices)
+        vertices.withUnsafeMutableBufferPointer { all in
+            for i in firstVertex..<all.count { all[i].x += dx; all[i].y += dy }
+        }
+        indices.append(contentsOf: other.indices)
+        indices.withUnsafeMutableBufferPointer { all in
+            for i in firstIndex..<all.count { all[i] += UInt32(firstVertex) }
+        }
+    }
+
     @inline(__always) mutating func add(_ p: Vec2, _ uv: Vec2, _ color: UInt32) -> UInt32 {
         vertices.append(CanvasVertex(x: p.x, y: p.y, u: uv.x, v: uv.y, color: color))
         return UInt32(vertices.count - 1)

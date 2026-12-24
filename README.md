@@ -345,15 +345,20 @@ points (`UILayer(context:placement:)`).
 A layer also conforms to a protocol for how it draws, and writes its `draw`:
 
 ```swift
-final class Dot: Layer, SharedDrawing {
+final class Dot: Layer, CachedDrawing {
+    let cache = DrawCache()
+
     func draw(_ target: SharedDrawContext) {
         target.canvas.fillCircle(x: 20, y: 20, radius: 10, color: .white)
     }
 }
 ```
 
-- **`SharedDrawing`** draws shapes, text and images on a canvas, in the layer's coordinates.
-  Neighbours in the drawing order that share are drawn in one render pass, which makes many small layers cheap.
+- **`CachedDrawing`** draws shapes, text and images on a canvas, in the layer's coordinates. The
+  result is kept until `@Observable` state that `draw` read changes, or the layer's size does. If
+  `draw` uses anything else that changes, the layer goes stale: `JYNX_CHECK_CACHED=1` finds that.
+- **`SharedDrawing`** is the same without keeping anything: `draw` runs in every frame.
+  Neighbours in the drawing order that do either are drawn in one render pass, so many small layers are cheap.
 - **`PassDrawing`** gets the `GPUFrame`, and records render passes of its own: for custom
   pipelines, depth or offscreen targets.
 
@@ -537,6 +542,7 @@ Scripts/run-native.sh HelloTriangle        # or: swift run HelloTriangle
 JYNX_FRAME_LIMIT=300 .build/debug/SpinningCube    # quit after 300 drawn frames, print fps
 JYNX_RUN_SECONDS=5 .build/debug/ClickCounter      # quit after 5 s, print frames drawn
 JYNX_CAPTURE=/tmp/frame.ppm .build/debug/CanvasDemo  # also save the first frame as an image
+JYNX_CHECK_CACHED=1 .build/debug/UIDemo           # report cached drawings that are out of date
 JYNX_CAPTURE=/tmp/frame.ppm JYNX_CAPTURE_FRAME=30 .build/debug/SpriteDemo  # or frame 30
 ```
 

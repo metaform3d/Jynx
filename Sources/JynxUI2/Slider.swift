@@ -4,7 +4,8 @@ import Observation
 /// A layer that picks a number in a range, by clicking or dragging along a track, or with
 /// the arrow keys.
 @Observable @MainActor
-public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, SharedDrawing {
+public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
+    public let cache = DrawCache()
     public var placement = LayerPlacement.fill
     private var isPressed = false
     private var isHovered = false

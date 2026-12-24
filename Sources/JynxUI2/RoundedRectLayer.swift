@@ -4,7 +4,8 @@ import Observation
 /// A filled rectangle, with rounded corners if `radius` isn't 0. With a `lineWidth` it is
 /// only an outline, just inside its edges, and the pointer goes through it.
 @Observable @MainActor
-public final class RoundedRectLayer: PlaceableLayer, SharedDrawing {
+public final class RoundedRectLayer: PlaceableLayer, CachedDrawing {
+    public let cache = DrawCache()
     public var placement = LayerPlacement.fill
     @ObservationIgnored private let radius: Double
     @ObservationIgnored private let lineWidth: Double?

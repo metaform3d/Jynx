@@ -52,7 +52,8 @@ enum ListDrag {
 /// The layer behind a list's rows: draws the grips and delete marks beside them, and asks the
 /// list for the changes. It takes the pointer only there.
 @Observable @MainActor
-final class ListLayer<List: ListModel>: PlaceableLayer, SharedDrawing {
+final class ListLayer<List: ListModel>: PlaceableLayer, CachedDrawing {
+    let cache = DrawCache()
     var placement = LayerPlacement.fill
     private var width = 0.0
     /// As of the last layout.

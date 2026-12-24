@@ -43,6 +43,8 @@ final class GlyphAtlas {
     let size = 1024
     let maxPages = 4
     private(set) var pages: [Page] = []
+    /// Changes when the atlas is cleared, so that texture coordinates from before are no good.
+    private(set) var generation = 0
     private var glyphs: [Key: Glyph] = [:]
     /// Fonts with glyphs here, kept alive so their ObjectIdentifiers stay unique.
     private var fonts: [ObjectIdentifier: Font] = [:]
@@ -93,6 +95,7 @@ final class GlyphAtlas {
         } else {
             // Full: start over. Glyphs already placed in this frame may show wrongly for a frame.
             print("[Jynx2D] glyph atlas full; clearing it")
+            generation += 1
             glyphs.removeAll()
             fonts.removeAll()
             pages.forEach { $0.reset() }
