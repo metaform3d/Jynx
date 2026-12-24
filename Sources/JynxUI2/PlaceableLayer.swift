@@ -1,0 +1,21 @@
+import Jynx
+
+/// A layer that a layout can place.
+@MainActor
+public protocol PlaceableLayer: Layer {
+    /// Set by the layout. The layer's coordinates are points from its top-left corner.
+    var placement: LayerPlacement { get set }
+    /// Called after each layout with the layer's exact size, and where its element's children
+    /// are (those shown), in the layer's coordinates. A control that arranges parts with a layout (labels on
+    /// buttons, say) draws its own graphics to match. The default does nothing.
+    func placed(size: Size, children: [Rect])
+    /// Whether it is for editing text. Then a click gives it the keyboard, and it shows by
+    /// itself that it has it, instead of getting a ring. (Whether a layer can have the keyboard
+    /// at all is `acceptsFocus`.) The default is false.
+    var isTextInput: Bool { get }
+}
+
+extension PlaceableLayer {
+    public var isTextInput: Bool { false }
+    public func placed(size: Size, children: [Rect]) {}
+}

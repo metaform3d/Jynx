@@ -9,6 +9,31 @@ the examples and Habit keep using it, until this is good enough to switch.
 2. One way for things to change, not several.
 3. Fewer features is fine.
 
+**Where things are**
+
+The top folder has the protocols, and the general code that works with anything conforming to them:
+
+| Files | |
+|---|---|
+| `UIElement`, `LayerContext` | Describing a UI |
+| `Arrangement`, `Extent` | Layout: the protocol, and lengths in one dimension |
+| `PlaceableLayer`, `Looks`, `ListModel` | The other protocols to conform to |
+| `Layout`, `Junction` | The live tree and the layout process |
+| `HostLayer`, `LayoutLayer`, `Modal`, `KeyboardFocus` | Connecting it to the app's layers and input |
+| `ControlState`, `ClickTracker` | Help for writing controls |
+
+The subfolders have what conforms to them, each with its `UIElement` functions:
+
+| Folder | |
+|---|---|
+| `Arrangements` | Stacks, grids, padding, spacers, sizes and alignment |
+| `Graphics` | Text, rectangles, circles, borders and backgrounds |
+| `Controls` | Buttons, toggles, choices, sliders and text fields, with their looks |
+| `Containers` | Lists and scrolling |
+
+The general code uses two of these itself: `Border`, as the plain wrapper around an element, and
+scrolling, whose position `Junction` keeps.
+
 ## Step 1: what's hard to follow today
 
 The code below all looks alike, but follows different rules:
@@ -95,7 +120,7 @@ Decided:
   takes the slack, by count.
 - **A control and its layout are related by the result.** A composite control's element uses a
   ready-made arrangement for its parts, and its layer is told where they went
-  (`placed(size:children:)`), to draw to match. See Choice.swift.
+  (`placed(size:children:)`), to draw to match. See Controls/Choice.swift.
 - **Modifiers are elements.** `.padding(4)` puts a `Border` around the element.
 - **One element type, children as array arguments.** Leading-dot syntax gives completion. It
   rules out a result builder: Swift joins a line starting with "." to the line before.

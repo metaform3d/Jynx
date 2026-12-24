@@ -1,17 +1,6 @@
 import Jynx
 import Observation
 
-/// How the parts of a list around its rows look. Conform to it for a different graphical style.
-@MainActor
-public protocol ListLook {
-    /// Width of the space for the grips, left of the rows.
-    var gripWidth: Double { get }
-    /// Width of the space for the delete marks, right of the rows.
-    var deleteWidth: Double { get }
-    func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
-    func drawDelete(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
-}
-
 /// Three short lines for a grip, and an X to delete.
 public struct PlainListLook: ListLook {
     public var gripWidth = 26.0

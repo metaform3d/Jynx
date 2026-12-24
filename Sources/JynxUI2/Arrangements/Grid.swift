@@ -70,7 +70,4 @@ extension UIElement {
                             _ children: [UIElement]) -> UIElement {
         UIElement(GridArrangement(columns: equalColumns, isEqual: true, gap: gap, rowGap: rowGap, alignment: alignment), children)
     }
-
-    /// Nothing, taking no space.
-    public static var empty: UIElement { UIElement(Border(.zero)) }
 }

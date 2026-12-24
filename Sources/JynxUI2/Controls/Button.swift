@@ -1,16 +1,6 @@
 import Jynx
 import Observation
 
-/// How a button looks. Conform to it for a different graphical style.
-@MainActor
-public protocol ButtonLook {
-    /// Space between the title and the button's edges.
-    var padding: EdgeInsets { get }
-    var titleColor: KeyPath<Theme, Color> { get }
-    /// Draws the button filling `bounds`. Its title goes on top.
-    func draw(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
-}
-
 /// A rounded rectangle in one colour.
 public struct FilledButtonLook: ButtonLook {
     public var color: KeyPath<Theme, Color>
@@ -34,26 +24,6 @@ public struct FilledButtonLook: ButtonLook {
 extension ButtonLook where Self == FilledButtonLook {
     public static var filled: FilledButtonLook { FilledButtonLook() }
     public static var secondary: FilledButtonLook { FilledButtonLook.secondary }
-}
-
-/// A button drawn by hand, in place of a title and a `ButtonLook`. It can show anything in
-/// the model: when something `@Observable` that it read changes, the button is drawn again.
-/// Until then its drawing is kept, so it mustn't depend on anything else that changes.
-///
-///     struct DayFace: ButtonFace {
-///         let day: Int
-///         var width: Extent { Extent(min: 30) }
-///         var height: Extent { Extent(min: 30) }
-///         func draw(_ model: Year, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) { ... model.color(day) ... }
-///     }
-///     ... .button(DayFace(day: 5)) { $0.mark(5) }
-@MainActor
-public protocol ButtonFace<Model> {
-    associatedtype Model: AnyObject & Observable
-    var width: Extent { get }
-    var height: Extent { get }
-    /// Draws the button filling `bounds`.
-    func draw(_ model: Model, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
 }
 
 /// A layer that runs an action when clicked, or with Space or Enter.

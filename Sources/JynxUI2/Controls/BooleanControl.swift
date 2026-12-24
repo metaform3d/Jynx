@@ -1,14 +1,6 @@
 import Jynx
 import Observation
 
-/// How a boolean control looks. Conform to it for a different graphical style.
-@MainActor
-public protocol BooleanLook {
-    var size: Size { get }
-    /// Draws the control filling `bounds`.
-    func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
-}
-
 /// A layer that shows a Bool and flips it when clicked.
 ///
 /// It works alone: it has no parent to tell and never causes a layout. It redraws when
