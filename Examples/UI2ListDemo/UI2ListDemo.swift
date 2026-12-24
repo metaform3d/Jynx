@@ -25,6 +25,8 @@ extension TodoList: ListModel {
 @Observable @MainActor
 final class TodoModel {
     let tasks = TodoList()
+    /// For fingers rather than a mouse.
+    var isTouch = false
     private var added = 0
 
     init() {
@@ -42,6 +44,7 @@ final class TodoModel {
 }
 
 extension TodoModel {
+    var sheet: StyleSheet { isTouch ? .app(.dark).forTouch() : .app(.dark) }
     var status: String { "\(tasks.items.filter { !$0.isDone }.count) left" }
     var hasDone: Bool { tasks.items.contains { $0.isDone } }
     var isEmpty: Bool { tasks.items.isEmpty }
@@ -52,6 +55,7 @@ extension StyleTag {
     static let row = StyleTag("row")
     static let title = StyleTag("title")
     static let info = StyleTag("info")
+    static let actions = StyleTag("actions")
 }
 
 /// What the layout's tags look like.
@@ -62,6 +66,15 @@ extension StyleSheet {
         sheet.add(.row) { $0.padding = EdgeInsets(horizontal: 10, vertical: 7); $0.fill = theme.surface; $0.cornerRadius = 8 }
         sheet.add(.title) { $0.text.size = 20 }
         sheet.add(.info) { $0.text.color = theme.mutedText }
+        return sheet
+    }
+
+    /// The same with larger buttons, farther apart.
+    func forTouch() -> StyleSheet {
+        var sheet = self
+        sheet.add(.button) { $0.minSize = Size(width: 80, height: 44) }
+        sheet.add(.actions) { $0.gap.width = 16 }
+        sheet.add(.row) { $0.padding = EdgeInsets(horizontal: 14, vertical: 12) }
         return sheet
     }
 }
@@ -77,13 +90,14 @@ struct UI2ListDemo: App {
     init(context: AppContext) {
         self.context = context
         let row: UIElement<Todo> = .hStack(.row, [.toggle(\.isDone), .text(\.title), .hSpacer()])
-        layout = Layout(TodoModel(), style: .app(.dark), .vStack(.page, [
+        layout = Layout(TodoModel(), style: \.sheet, .vStack(.page, [
             .hStack([.text("Tasks", .title), .hSpacer(), .text(\.status, .info), .text("Edit"), .toggle(\.tasks.isEditing)]),
             .list(row, \.tasks),
             .text("Nothing to do!", .info).show(\.isEmpty),
-            .hStack([
+            .hStack(.actions, [
                 .button("Add") { $0.add() },
-                .button("Clear done") { $0.clearDone() }.enable(\.hasDone),
+                .button("Clear done", .secondary) { $0.clearDone() }.enable(\.hasDone),
+                .hSpacer(), .text("Touch"), .toggle(\.isTouch),
             ]),
         ]))
         layout.show(in: context)

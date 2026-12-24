@@ -33,7 +33,7 @@ struct UI2CalendarDemo: App {
                 draft.load(from: year)
                 context.showModalLayer("goals", [.fade, .blur]) { if $0 == .ok { draft.save(to: year) } }
             },
-            .button("Clear", look: .secondary) { year in
+            .button("Clear", .secondary) { year in
                 context.showModalLayer("clear", [.fade, .blur]) { if $0 == .ok { year.clear() } }
             },
         ]).keepWidth()
@@ -88,7 +88,7 @@ extension UIElement<Year> {
     static func days(of year: Year, open: @escaping @MainActor (Int) -> Void) -> UIElement {
         var cells: [UIElement] = []
         for (month, length) in year.monthLengths.enumerated() {
-            cells.append(.button(Year.monthNames[month], look: .secondary) { _ in open(month) })
+            cells.append(.button(Year.monthNames[month], .secondary) { _ in open(month) })
             var days: [UIElement] = []
             for number in 1...length { days.append(.day(number, of: month, in: year)) }
             cells.append(.hStack(gap: 2, days))

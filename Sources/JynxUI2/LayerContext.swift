@@ -13,12 +13,23 @@ public struct LayerContext<Model: AnyObject & Observable> {
     /// For drawing: read there, a change redraws the layer. Input needs no check, since a
     /// disabled layer doesn't get any.
     public let isEnabled: @MainActor () -> Bool
-    /// The colours to draw with now.
-    public let theme: @MainActor () -> Theme
+    /// The colours to draw with now, for what a style doesn't cover.
+    public var theme: @MainActor () -> Theme { { [sheet] in sheet().theme } }
 
-    /// The element's style now, worked out from its tags. For drawing: read there, a change
-    /// redraws the layer.
-    public let style: @MainActor () -> Style
+    let sheet: @MainActor () -> StyleSheet
+    /// The element's style without its states, as of the last layout.
+    let layoutStyle: @MainActor () -> Style
+    /// The states of the elements around it.
+    let outerStates: @MainActor () -> [StyleTag]
+
+    /// The element's style now: from its tags, the states of the elements around it, and
+    /// `states`, the layer's own. For drawing: read there, a change redraws the layer.
+    /// `textColor` is one from the layout, which goes before the tags' but not the states'.
+    public func style(_ states: [StyleTag] = [], textColor: Color? = nil) -> Style {
+        var style = layoutStyle()
+        if let textColor { style.text.color = textColor }
+        return sheet().style(style, in: outerStates() + states + (isEnabled() ? [] : [.disabled]))
+    }
 
     /// The state for a look to draw.
     public func state(isPressed: Bool = false, isHovered: Bool = false) -> ControlState {

@@ -3,12 +3,9 @@ import JynxUI2
 import Testing
 
 extension StyleTag {
-    fileprivate static let button = StyleTag("button")
     fileprivate static let buttonRow = StyleTag("buttonRow")
-    fileprivate static let secondary = StyleTag("secondary")
     fileprivate static let large = StyleTag("large")
-    fileprivate static let hovered = StyleTag("hovered")
-    fileprivate static let pressed = StyleTag("pressed")
+    fileprivate static let selected = StyleTag("selected")
     fileprivate static let unknown = StyleTag("unknown")
 }
 
@@ -24,7 +21,6 @@ extension StyleSheet {
         sheet.add(.buttonRow) { $0.gap = Size(width: 8, height: 6) }
         sheet.add(.secondary) { $0.fill = theme.control; $0.text.color = theme.text }
         sheet.add(.large) { $0.text.size = 20; $0.fill = theme.surface }
-        sheet.add(.hovered) { $0.fill = $0.fill?.mixed(with: .black, 0.08) }
         return sheet
     }
 
@@ -55,14 +51,14 @@ extension StyleSheet {
     }
 
     @Test func aStateAdjustsWhateverIsThere() {
-        #expect(sheet.style([.button], states: [.hovered]).fill == theme.accent.mixed(with: .black, 0.08))
-        #expect(sheet.style([.button, .secondary], states: [.hovered]).fill == theme.control.mixed(with: .black, 0.08))
-        #expect(sheet.style([], states: [.hovered]).fill == nil)
+        #expect(sheet.style(sheet.style([.button]), in: [.hovered]).fill == theme.accent.mixed(with: .black, 0.08))
+        #expect(sheet.style(sheet.style([.button, .secondary]), in: [.hovered]).fill == theme.control.mixed(with: .black, 0.08))
+        #expect(sheet.style(sheet.style([]), in: [.hovered]).fill == nil)
     }
 
     @Test func statesCannotChangeSizes() {
         var sheet = sheet
-        sheet.add(.pressed) {
+        sheet.add(.selected) {
             $0.padding = EdgeInsets(all: 50)
             $0.gap = Size(width: 50, height: 50)
             $0.minSize = Size(width: 50, height: 50)
@@ -73,7 +69,18 @@ extension StyleSheet {
         var expected = sheet.style([.button])
         expected.text.color = .black
         expected.outline = Outline(.black)
-        #expect(sheet.style([.button], states: [.pressed]) == expected)
+        #expect(sheet.style(sheet.style([.button]), in: [.selected]) == expected)
+    }
+
+    @Test func theBuiltInLook() {
+        let sheet = StyleSheet(theme)
+        let button = sheet.style([.button])
+        #expect(button.fill == theme.accent && button.text.color == theme.onAccent)
+        #expect(sheet.style(button, in: [.pressed]).fill == theme.accent.mixed(with: .black, 0.18))
+        let disabled = sheet.style(button, in: [.pressed, .disabled])
+        #expect(disabled.fill == theme.accent.mixed(with: .black, 0.18).opacity(0.4))
+        #expect(disabled.text.color == theme.onAccent.opacity(0.4))
+        #expect(disabled.outline == nil)
     }
 
     @Test func onlyTextPassesDown() {

@@ -10,6 +10,8 @@ struct Surroundings {
     let sheet: @MainActor () -> StyleSheet
     let focus: KeyboardFocus
     var startsFocused = false
+    /// The states of the layers around the element.
+    var states: @MainActor () -> [StyleTag] = { [] }
 
     var theme: @MainActor () -> Theme { { [sheet] in sheet().theme } }
 }
@@ -86,8 +88,8 @@ final class Junction {
         }
         if let make = element.makeLayer {
             makeLayer = { [currentStyle] around in
-                make(LayerContext(app: around.app, findModel: model, isEnabled: around.isEnabled, theme: around.theme,
-                                  style: { currentStyle.value }))
+                make(LayerContext(app: around.app, findModel: model, isEnabled: around.isEnabled, sheet: around.sheet,
+                                  layoutStyle: { currentStyle.value }, outerStates: around.states))
             }
         } else if let scroll {
             makeLayer = { around in ScrollLayer(scroll, theme: around.theme) }
@@ -184,8 +186,10 @@ final class Junction {
         var around = outer
         around.startsFocused = outer.startsFocused || startsFocused
         if let readEnabled { around.isEnabled = { outer.isEnabled() && readEnabled() } }
-        if let makeLayer { 
-            host = HostLayer(makeLayer(around), modelID: modelID, isEnabled: around.isEnabled,
+        if let makeLayer {
+            let layer = makeLayer(around)
+            around.states = { outer.states() + layer.states }
+            host = HostLayer(layer, modelID: modelID, isEnabled: around.isEnabled,
                              focus: around.focus, startsFocused: around.startsFocused)
         }
         let inside = children.flatMap { $0.makeLayers(in: around) }

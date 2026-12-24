@@ -97,8 +97,8 @@ extension UIElement {
                              _ color: @escaping @MainActor (Model) -> KeyPath<Theme, Color>?) -> UIElement {
         func flow(_ model: Model, _ style: TextStyle) -> TextFlow { TextFlow(text(model), font: style.font, size: size ?? style.size) }
         return UIElement(reading: { flow($0, $1.text) }) { context in
-            TextLayer({ flow(context.model, context.style().text) },
-                      color: { context.state().dimmed(color(context.model).map { context.theme()[keyPath: $0] } ?? context.style().text.color) })
+            TextLayer({ flow(context.model, context.layoutStyle().text) },
+                      color: { context.style(textColor: color(context.model).map { context.theme()[keyPath: $0] }).text.color })
         }
     }
 }

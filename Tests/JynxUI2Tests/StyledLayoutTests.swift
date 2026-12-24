@@ -111,4 +111,14 @@ private final class StyledModel {
         let root = arranged(.hStack(alignment: .start, [box(10, 10, stretch: Stretch()).tag(.tall)])).root.children[0]
         #expect(root.children[0].rect == root.rect)
     }
+
+    @Test func aButtonTakesItsSizeFromTheSheet() {
+        // Tags after it are the button's own too, so they can change its padding.
+        let button = arranged(.hStack(alignment: .start, [.button("a") { _ in }.tag(.tall)])).root.children[0]
+        let title = button.children[0].rect
+        #expect(button.rect.height == 44)
+        #expect(button.rect.width == max(50, title.width + 28))
+        #expect(title.y == (44 - title.height) / 2)
+        #expect(title.x == (button.rect.width - title.width) / 2)
+    }
 }

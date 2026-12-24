@@ -35,9 +35,9 @@ public struct UIElement<Model: AnyObject & Observable> {
     var canStartFocused = false
     var makeLayer: MakeLayer?
     var tags: [(tag: StyleTag, when: KeyPath<Model, Bool>?)] = []
-    /// Tags go on the element itself, not on one around it. Only for one without its own layer,
-    /// since its style is drawn by one.
-    private var takesTags = false
+    /// Tags go on the element itself, not on one around it. Its own layer, if it has
+    /// one, draws its style.
+    var takesTags = false
     var enabledPath: KeyPath<Model, Bool>?
     var isShown: (@MainActor (Model) -> Bool)?
 
@@ -137,7 +137,7 @@ extension UIElement {
         guard !tags.isEmpty else { return self }
         var element = takesTags ? self : UIElement([self]) { _ in Border(.zero) }
         element.tags += tags
-        element.makeLayer = { BoxLayer(style: $0.style) }
+        if element.makeLayer == nil { element.makeLayer = { context in BoxLayer { context.style() } } }
         return element
     }
 

@@ -13,9 +13,13 @@ public protocol PlaceableLayer: Layer {
     /// itself that it has it, instead of getting a ring. (Whether a layer can have the keyboard
     /// at all is `acceptsFocus`.) The default is false.
     var isTextInput: Bool { get }
+    /// The states it is in now, such as `.pressed`, in the order they apply. The elements inside
+    /// it get them too. The default is none. (`.disabled` is added by the layout.)
+    var states: [StyleTag] { get }
 }
 
 extension PlaceableLayer {
     public var isTextInput: Bool { false }
+    public var states: [StyleTag] { [] }
     public func placed(size: Size, children: [Rect]) {}
 }

@@ -13,15 +13,19 @@ final class BoxLayer: PlaceableLayer, CachedDrawing {
 
     func hitTest(x: Double, y: Double) -> Bool { style().fill != nil }
 
-    func draw(_ target: SharedDrawContext) {
-        let canvas = target.canvas, bounds = target.bounds, style = style()
+    func draw(_ target: SharedDrawContext) { target.canvas.drawBox(style(), in: target.bounds) }
+}
+
+extension SharedCanvas {
+    /// Draws the fill and outline of a style.
+    public func drawBox(_ style: Style, in bounds: Rect) {
         if let fill = style.fill {
-            canvas.fillRoundedRect(x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height, radius: style.cornerRadius, color: fill)
+            fillRoundedRect(x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height, radius: style.cornerRadius, color: fill)
         }
         if let outline = style.outline {
             let line = outline.width
-            canvas.strokeRoundedRect(x: bounds.x + line / 2, y: bounds.y + line / 2, width: bounds.width - line, height: bounds.height - line,
-                                     radius: max(0, style.cornerRadius - line / 2), color: outline.color, lineWidth: line)
+            strokeRoundedRect(x: bounds.x + line / 2, y: bounds.y + line / 2, width: bounds.width - line, height: bounds.height - line,
+                              radius: max(0, style.cornerRadius - line / 2), color: outline.color, lineWidth: line)
         }
     }
 }

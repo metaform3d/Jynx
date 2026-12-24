@@ -41,7 +41,7 @@ struct UIDemo: App {
             .hStack([
                 .text(\.clearQuestion),
                 .hSpacer(),
-                .button("Cancel", look: .secondary) { $0.isConfirming = false },
+                .button("Cancel", .secondary) { $0.isConfirming = false },
                 .button("Delete") { $0.clearDone() },
             ]).show(\.isAskingToClear),
             .hDivider(),
@@ -49,7 +49,7 @@ struct UIDemo: App {
                 .toggle(\.saved.hideDone, look: SwitchLook()),
                 .text("Hide finished"),
                 .hSpacer(),
-                .button("Clear finished", look: .secondary) { $0.isConfirming = true }.enable(\.canClear),
+                .button("Clear finished", .secondary) { $0.isConfirming = true }.enable(\.canClear),
             ]),
             .hStack([
                 .toggle(\.saved.darkMode, look: SwitchLook()),

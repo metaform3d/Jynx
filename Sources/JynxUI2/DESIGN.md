@@ -336,8 +336,19 @@ In layouts, *2026-12-24*:
 - **What the layout says goes before the sheet:** `gap:`, `size:` and `color:` still work, for exceptions.
 - **The gap of an untagged stack or grid** is the sheet's `gap`, 8 unless it says otherwise.
 
-Next: buttons and their states. Until then, controls draw with the sheet's `theme`. Later: other
-controls, and properties that apps add.
+Buttons:
+
+- **A button is a tagged box:** `.button("Cancel", .secondary) { ... }` has `.button`, then its other tags. They
+  replace `ButtonLook`. A `ButtonFace` still draws one by hand.
+- **Every sheet starts with the usual look of `.button`, `.secondary` and the states,** made from its theme.
+  Adding to a tag changes it.
+- **A layer says which states it is in** (`PlaceableLayer.states`), and they are applied when drawing.
+  What is inside it has them too, so a button's title can change colour with it.
+- **`.pressed` takes the place of `.hovered`,** so each describes a whole look. `.disabled` comes after both,
+  and applies to everything in the disabled part, including the fill of tagged boxes.
+- **Touch is a variation of the sheet:** see `forTouch()` in UI2ListDemo, which can switch while running.
+
+Next: the other controls, which draw with the sheet's `theme` until then, and properties that apps add.
 
 ## Open
 
@@ -346,6 +357,7 @@ controls, and properties that apps add.
 - Scrolling to a control that Tab reaches outside the visible part.
 - Reordering and deleting list rows with the keyboard.
 - The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.
+- With a style sheet the rest of a control doesn't grow for touch yet: checkboxes stay 20 points.
 - A tag on a list goes on a box around it, so it can't set the gap between rows; `gap:` can.
 - A tag the sheet doesn't have is ignored without a word.
 - Behaviors that differ by item (one that can't be deleted), and selecting rows.

@@ -46,9 +46,7 @@ extension UIElement {
     }
 
     /// The same as an ordinary button with a title.
-    public static func dismiss(_ title: String, _ result: ModalResult, look: any ButtonLook = .filled) -> UIElement {
-        UIElement(Border(look.padding), [.text(title, color: look.titleColor)]) { context in
-            ButtonLayer(context, look: look) { _ in context.app.dismissModalLayer(result) }
-        }
+    public static func dismiss(_ title: String, _ result: ModalResult, _ tags: StyleTag...) -> UIElement {
+        button(.text(title), tags) { context in ButtonLayer(context) { _ in context.app.dismissModalLayer(result) } }
     }
 }
