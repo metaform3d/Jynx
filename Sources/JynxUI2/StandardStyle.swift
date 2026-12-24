@@ -13,6 +13,8 @@ extension StyleTag {
     public static let checkbox = StyleTag("checkbox")
     /// The knob is in the text's colour.
     public static let `switch` = StyleTag("switch")
+    /// One drawn by an app's own `BooleanLook`. It has no look until you add one.
+    public static let toggle = StyleTag("toggle")
     /// Has a `SliderStyle` too.
     public static let slider = StyleTag("slider")
     public static let choice = StyleTag("choice")
@@ -115,6 +117,7 @@ extension StyleSheet {
             $0.cornerRadius = .infinity
             $0.text.color = .white
         }
+        add(.toggle) { _ in }
         add(.slider) { $0.minSize.height = 20 }
         add(.choice) { $0.fill = theme.control; $0.cornerRadius = theme.cornerRadius; $0.gap = .zero; $0.text.color = theme.text }
         add(.option) { $0.padding = EdgeInsets(horizontal: 12, vertical: 6); $0.cornerRadius = theme.cornerRadius }
@@ -133,6 +136,7 @@ extension StyleSheet {
             $0.text.color = theme.text
         }
         add(.confirm) { $0.fill = theme.accent; $0.outline = nil; $0.text.color = theme.onAccent }
+        add(.list) { _ in }
         add(.scrollBar) { $0.minSize.width = 4; $0.fill = theme.mutedText.opacity(0.45); $0.cornerRadius = .infinity }
         add(.focusRing) { $0.outline = Outline(theme.focusRing, width: 2); $0.cornerRadius = theme.cornerRadius + 2 }
 

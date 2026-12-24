@@ -2,38 +2,42 @@ import Jynx
 import JynxUI2
 import Observation
 
+/// Values for the style sheet that only the ring has.
+struct RingStyle: StyleValues {
+    var track: Color
+    var bar = Color.success
+    var lineWidth = 4.0
+
+    init(_ theme: Theme) { track = theme.mutedText.opacity(0.3) }
+}
+
 /// A ring filled by a fraction, 0...1: custom drawing as an element of the app's own.
 @Observable @MainActor
-final class ProgressRingLayer: PlaceableLayer, CachedDrawing {
+final class ProgressRingLayer<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
     let cache = DrawCache()
     var placement = LayerPlacement.fill
+    @ObservationIgnored private let context: LayerContext<Model>
     @ObservationIgnored private let fraction: @MainActor () -> Double
-    @ObservationIgnored private let theme: @MainActor () -> Theme
 
-    init(fraction: @escaping @MainActor () -> Double, theme: @escaping @MainActor () -> Theme) {
+    init(_ context: LayerContext<Model>, fraction: @escaping @MainActor () -> Double) {
+        self.context = context
         self.fraction = fraction
-        self.theme = theme
     }
 
     func draw(_ target: SharedDrawContext) {
-        let x = target.bounds.width / 2, y = target.bounds.height / 2, radius = min(x, y) - 4
-        target.canvas.strokeCircle(x: x, y: y, radius: radius, color: theme().mutedText.opacity(0.3), lineWidth: 4)
+        let style = context.style(), ring = style[RingStyle.self]
+        let x = target.bounds.width / 2, y = target.bounds.height / 2, radius = min(x, y) - ring.lineWidth
+        target.canvas.strokeCircle(x: x, y: y, radius: radius, color: style.dimmed(ring.track), lineWidth: ring.lineWidth)
         let fraction = fraction()
         guard fraction > 0 else { return }
         var arc = Path()
         arc.arc(centerX: x, centerY: y, radius: radius, start: -.pi / 2, end: -.pi / 2 + 2 * .pi * fraction)
-        target.canvas.stroke(arc, color: theme().success, lineWidth: 4)
+        target.canvas.stroke(arc, color: style.dimmed(ring.bar), lineWidth: ring.lineWidth)
     }
 }
 
 extension UIElement {
-    static func progressRing(_ fraction: KeyPath<Model, Double>, size: Double = 34) -> UIElement {
-        UIElement(Box(width: Extent(min: size), height: Extent(min: size))) { context in
-            ProgressRingLayer(fraction: context.value(fraction), theme: context.theme)
-        }
+    static func progressRing(_ fraction: KeyPath<Model, Double>) -> UIElement {
+        UIElement(.progressRing) { ProgressRingLayer($0, fraction: $0.value(fraction)) }
     }
-}
-
-extension Theme {
-    var success: Color { Color(hex: 0x29B36B) }
 }

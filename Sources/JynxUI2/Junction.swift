@@ -106,7 +106,8 @@ final class Junction {
     func readModel(_ sheet: StyleSheet, inside text: TextStyle) {
         isShown = readShown()
         guard isShown else { return }  // what's inside may not make sense now
-        let new = sheet.style(readTags(), inside: text)
+        let tags = readTags(), new = sheet.style(tags, inside: text)
+        UnknownTags.check(tags, in: sheet)
         if new != style {  // observed: only a real change should redraw
             style = new
             currentStyle.value = new
@@ -211,7 +212,9 @@ final class Junction {
         return made
     }
 
-    /// `origin` is the corner of the nearest layer above this one, which layers are placed in.
+    /// `origin` is the corner, in pixels, of the nearest layer above this one, which layers are
+    /// placed in. Layers are rounded to whole pixels, so it is where that layer really is:
+    /// otherwise the rounding would add up from one to the next.
     func placeLayers(origin: (x: Double, y: Double), scale: Double, isShown: Bool = true) {
         if let makeRowLayers {
             for row in children where row.layers == nil {
@@ -224,12 +227,12 @@ final class Junction {
         if isShown, let layer = host?.layer {
             layer.placement = LayerPlacement(
                 size: .fixed(width: rect.width * scale, height: rect.height * scale),
-                offset: LayerOffset(x: (rect.x - origin.x) * scale, y: (rect.y - origin.y) * scale),
+                offset: LayerOffset(x: rect.x * scale - origin.x, y: rect.y * scale - origin.y),
                 scale: 1 / scale)
             layer.placed(size: Size(width: rect.width, height: rect.height), children: shownChildren.map {
                 Rect(x: $0.rect.x - rect.x, y: $0.rect.y - rect.y, width: $0.rect.width, height: $0.rect.height)
             })
-            origin = (rect.x, rect.y)
+            origin = ((rect.x * scale).rounded(), (rect.y * scale).rounded())
         }
         for child in children {
             child.placeLayers(origin: origin, scale: scale, isShown: isShown && (fitting == nil || child === fitting))

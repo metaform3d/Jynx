@@ -27,7 +27,7 @@ public protocol ButtonFace<Model> {
 /// How a boolean control looks. Conform to it for a different graphical style.
 @MainActor
 public protocol BooleanLook {
-    /// The control's kind for the style sheet. The default is one that sheets don't change.
+    /// The control's kind for the style sheet. The default is `.toggle`.
     var kind: StyleTag { get }
     /// It is at least this large. The default is zero: the size comes from the style sheet.
     var size: Size { get }
@@ -36,7 +36,7 @@ public protocol BooleanLook {
 }
 
 extension BooleanLook {
-    public var kind: StyleTag { StyleTag("toggle") }
+    public var kind: StyleTag { .toggle }
     public var size: Size { .zero }
 }
 

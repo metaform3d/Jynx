@@ -64,8 +64,12 @@ public struct StyleSheet: Sendable {
         changes[tag, default: []].append(change)
     }
 
+    /// Whether anything was added for `tag`.
+    func knows(_ tag: StyleTag) -> Bool { changes[tag] != nil }
+
     /// The style of an element with these tags, inside one with the text style `text` (nil: an
-    /// outermost element). A tag that the sheet doesn't have changes nothing.
+    /// outermost element). A tag that the sheet doesn't have changes nothing; a layout prints a
+    /// warning about it once, in debug builds. If that is as it should be, add an empty change.
     ///
     public func style(_ tags: [StyleTag], inside text: TextStyle? = nil) -> Style {
         var style = Style(text: text ?? self.text)
@@ -94,5 +98,19 @@ public struct StyleSheet: Sendable {
         for tag in tags {
             for change in changes[tag] ?? [] { change(&style) }
         }
+    }
+}
+
+/// Tags in layouts that their sheets don't have: probably a tag whose look was forgotten.
+@MainActor
+enum UnknownTags {
+    private(set) static var reported: Set<StyleTag> = []
+
+    static func check(_ tags: [StyleTag], in sheet: StyleSheet) {
+        #if DEBUG
+        for tag in tags where !sheet.knows(tag) && reported.insert(tag).inserted {
+            print("Jynx: a layout uses the tag \"\(tag.name)\", which its style sheet doesn't have")
+        }
+        #endif
     }
 }

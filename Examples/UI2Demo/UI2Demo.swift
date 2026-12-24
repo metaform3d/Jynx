@@ -45,20 +45,44 @@ extension Counter {
     var canDecrease: Bool { count > 0 }
 }
 
-/// Another style for the same control, defined by the app.
+/// Another graphical style for the same control, defined by the app.
 struct LampLook: BooleanLook {
-    var size: Size { Size(width: 40, height: 40) }
+    var kind: StyleTag { .lamp }
 
     func draw(isOn: Bool, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
-        let x = bounds.width / 2, y = bounds.height / 2
-        if isOn { canvas.fillCircle(x: x, y: y, radius: 20, color: state.theme.lamp.opacity(0.35)) }
-        canvas.fillCircle(x: x, y: y, radius: 14, color: state.shaded(isOn ? state.theme.lamp : state.theme.control))
+        let x = bounds.width / 2, y = bounds.height / 2, lamp = state.style[LampStyle.self]
+        if isOn { canvas.fillCircle(x: x, y: y, radius: x, color: state.dimmed(lamp.on.opacity(0.35))) }
+        canvas.fillCircle(x: x, y: y, radius: x * 0.7, color: state.shaded(isOn ? lamp.on : lamp.off))
     }
 }
 
-/// A colour of the app's own.
-extension Theme {
-    var lamp: Color { Color(hex: 0xFFC83D) }
+/// Its colours, for the style sheet.
+struct LampStyle: StyleValues {
+    var on = Color(hex: 0xFFC83D)
+    var off: Color
+    init(_ theme: Theme) { off = theme.control }
+}
+
+extension StyleTag {
+    static let page = StyleTag("page")
+    static let title = StyleTag("title")
+    static let note = StyleTag("note")
+    static let warning = StyleTag("warning")
+    static let controls = StyleTag("controls")
+    static let lamp = StyleTag("lamp")
+}
+
+extension StyleSheet {
+    static func app(_ theme: Theme) -> StyleSheet {
+        var sheet = StyleSheet(theme)
+        sheet.add(.page) { $0.padding = EdgeInsets(all: 20); $0.gap.height = 16 }
+        sheet.add(.title) { $0.text.size = 20 }
+        sheet.add(.note) { $0.padding = EdgeInsets(all: 12); $0.fill = theme.surface; $0.cornerRadius = 8 }
+        sheet.add(.warning) { $0.text.color = Color(hex: 0xFFC83D) }
+        sheet.add(.controls) { $0.gap.width = 12 }
+        sheet.add(.lamp) { $0.minSize = Size(width: 40, height: 40) }
+        return sheet
+    }
 }
 
 /// A UI described in one expression: text from the model, a toggle in two styles bound to the
@@ -79,13 +103,11 @@ struct UI2Demo: App {
             .text(\.label),
             .button("+") { $0.count += 1 },
         ])
-        layout = Layout(DemoModel(), theme: .dark, .vStack(gap: 16, [
-            .hStack([.text("Layouts in layouts", size: 20), .hSpacer(), .layout(counter, \.counter)]),
-            .text(\.status)
-                .padding(12)
-                .background(\.surface, cornerRadius: 8),
-            .text("Extra large isn't available yet.", color: \.lamp).show(\.isLarge),
-            .hStack(gap: 12, [
+        layout = Layout(DemoModel(), style: .app(.dark), .vStack(.page, [
+            .hStack([.text("Layouts in layouts", .title), .hSpacer(), .layout(counter, \.counter)]),
+            .text(\.status, .note),
+            .text("Extra large isn't available yet.", .warning).show(\.isLarge),
+            .hStack(.controls, [
                 .toggle(\.isOn),
                 .toggle(\.isOn, look: LampLook()),
                 .hSpacer(),
@@ -97,7 +119,7 @@ struct UI2Demo: App {
                 .hSpacer(),
                 .layout(counter, \.previousCounter),
             ]),
-        ]).padding(20))
+        ]))
         layout.show(in: context)
     }
 

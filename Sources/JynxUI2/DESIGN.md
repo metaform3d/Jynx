@@ -311,7 +311,7 @@ UI2CalendarDemo per frame, on a CPU at full speed: 14.2 ms at first, 6.0 with sh
 *2026-12-23*
 
 To replace the numbers in layouts (`gap: 14`, `cornerRadius: 8`) with names for what things are:
-`.vStack(.dialog, [...])`. Examples/UI2ListDemo is written this way.
+`.vStack(.dialog, [...])`.
 
 - **A `StyleTag` is a name, and a `StyleSheet` says what it changes** in a `Style`, a struct with values
   of different types. The change is a function, so it touches only what it mentions, and can adjust
@@ -363,7 +363,18 @@ The other controls:
   ordinary tagged box around a text.
 - **`ButtonFace`, `BooleanLook` and `ListLook` remain** for drawing by hand, with `state.style` to draw from.
 
-Next: convert the other demos, then decide which of `theme:`, `color:` and `.background` stay.
+The demos:
+
+- **All four use tags,** each with its sheet in a `StyleSheet.app(_:)`. Hardly any numbers are left in layouts:
+  the widths of dialogs, and the columns of grids.
+- **A tag can have a parameter,** as a function: `.goal(2)`. And one can build on another through the text's
+  colour, which passes down: `.dot` fills with it, so a dot in a `.goal(2)` row has that goal's colour.
+- **`.empty.tag(.separator)`** is a plain shape, with its size from the sheet.
+- **A tag that the sheet doesn't have is reported once,** in debug builds.
+- **Layers are placed where their true edges round to,** however deeply they are nested. Tagged stacks have
+  layers, and rounding each from its parent's rounded corner had made some a pixel too large.
+
+To decide: which of `theme:`, `color:`, `size:`, `.background`, `.border`, `.rectangle` and `.circle` stay.
 
 ## Open
 
@@ -373,6 +384,5 @@ Next: convert the other demos, then decide which of `theme:`, `color:` and `.bac
 - Reordering and deleting list rows with the keyboard.
 - The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.
 - `.tag` after a list goes on a box around it, so a tag for the gap between rows has to be in `.list(row, \.tasks, .rows)`.
-- A tag the sheet doesn't have is ignored without a word.
 - Behaviors that differ by item (one that can't be deleted), and selecting rows.
 - `Theme`, `Binding`, `Size`, `EdgeInsets`, `Alignment` and `Axis` still come from JynxUI.

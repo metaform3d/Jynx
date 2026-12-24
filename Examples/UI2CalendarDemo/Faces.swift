@@ -12,7 +12,7 @@ struct DayFace: ButtonFace {
 
     func draw(_ year: Year, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         let x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2
-        canvas.fillCircle(x: x, y: y, radius: 14, color: state.shaded(state.theme[goal: year[mark: day]]))
+        canvas.fillCircle(x: x, y: y, radius: 14, color: state.shaded(state.style[GoalColors.self][year[mark: day]]))
         canvas.fillText("\(number)", x: x, y: y, size: 14, color: state.dimmed(state.theme.onAccent),
                         font: state.theme.font, align: .center, baseline: .middle)
     }
@@ -30,9 +30,10 @@ struct MonthFace: ButtonFace {
         let shape = Rect(x: bounds.x, y: bounds.y, width: pitch * Double(days.count) + 6, height: bounds.height)
         canvas.fillRoundedRect(x: shape.x, y: shape.y, width: shape.width, height: shape.height, radius: 6,
                                color: state.theme.control.mixed(with: .black, 0.35))
+        let colors = state.style[GoalColors.self]
         for (i, day) in days.enumerated() {
             canvas.fillRect(x: shape.x + 3 + pitch * Double(i), y: shape.y + 3, width: pitch * 0.8, height: shape.height - 6,
-                            color: state.theme[goal: year[mark: day]].opacity(year[isOver: day] ? 1 : 0.45))
+                            color: colors[year[mark: day]].opacity(year[isOver: day] ? 1 : 0.45))
         }
         if state.isPressed || state.isHovered {
             let line = state.isPressed ? 2.5 : 1

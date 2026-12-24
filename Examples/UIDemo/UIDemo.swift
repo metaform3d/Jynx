@@ -3,7 +3,8 @@ import JynxUI2
 
 /// JynxUI2 tour: a to-do list with a text field, buttons, checkboxes, switches, a slider, a
 /// scrolling list that can be edited, custom drawing, and light and dark themes. The layout is
-/// one expression; what it shows and does is in the model (TodoModel.swift). Frames are drawn
+/// one expression; what it shows and does is in the model (TodoModel.swift), and what it looks
+/// like is in the style sheet (Style.swift). Frames are drawn
 /// only when something changes. The list and settings are saved between runs (`Persistent`).
 @main
 struct UIDemo: App {
@@ -15,29 +16,25 @@ struct UIDemo: App {
     init(context: AppContext) {
         self.context = context
 
-        let row: UIElement<TodoItem> = .hStack(gap: 12, [
+        let row: UIElement<TodoItem> = .hStack(.task, [
             .toggle(\.done),
-            .text(\.title, color: \.titleColor),
+            .text(\.title).tag(.done, when: \.done),
             .hSpacer(),
         ])
-        .padding(horizontal: 12, vertical: 8)
-        .background(\.surface, cornerRadius: 10)
 
-        layout = Layout(TodoModel(), theme: \.theme, .vStack(gap: 14, [
+        layout = Layout(TodoModel(), style: \.sheet, .vStack(.page, [
             .hStack([
-                .text("Things to do", size: 26),
+                .text("Things to do", .heading),
                 .hSpacer(),
                 .progressRing(\.progress),
-                .text(\.count, color: \.mutedText)
-                    .padding(horizontal: 10, vertical: 3)
-                    .background(\.control, cornerRadius: 12),
+                .text(\.count, .badge),
             ]),
             .hStack([
                 .textField(\.draft, placeholder: "Add a task…") { $0.addDraft() }.startsFocused(),
                 .button("Add") { $0.addDraft() }.enable(\.canAdd),
             ]),
             .list(row, \.self).scrolling(),
-            .text("Nothing left to do!", color: \.success).show(\.isAllDone),
+            .text("Nothing left to do!", .success).show(\.isAllDone),
             .hStack([
                 .text(\.clearQuestion),
                 .hSpacer(),
@@ -51,14 +48,11 @@ struct UIDemo: App {
                 .hSpacer(),
                 .button("Clear finished", .secondary) { $0.isConfirming = true }.enable(\.canClear),
             ]),
-            .hStack([
-                .toggle(\.saved.darkMode, look: .switch),
-                .text("Dark").padding(EdgeInsets(right: 16)),
-                .text("Zoom"),
-                .slider(\.saved.zoom, in: 0.75...1.5, step: 0.05),
-                .text(\.zoomPercent),
+            .hStack(.settings, [
+                .hStack([.toggle(\.saved.darkMode, look: .switch), .text("Dark")]),
+                .hStack([.text("Zoom"), .slider(\.saved.zoom, in: 0.75...1.5, step: 0.05), .text(\.zoomPercent)]),
             ]),
-        ]).padding(20))
+        ]))
         layout.show(in: context)
     }
 

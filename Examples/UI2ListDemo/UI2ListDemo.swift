@@ -65,6 +65,7 @@ extension StyleSheet {
         sheet.add(.page) { $0.padding = EdgeInsets(all: 20); $0.gap.height = 14 }
         sheet.add(.row) { $0.padding = EdgeInsets(horizontal: 10, vertical: 7); $0.fill = theme.surface; $0.cornerRadius = 8 }
         sheet.add(.title) { $0.text.size = 20 }
+        sheet.add(.actions) { $0.gap.width = 8 }
         sheet.add(.info) { $0.text.color = theme.mutedText }
         return sheet
     }

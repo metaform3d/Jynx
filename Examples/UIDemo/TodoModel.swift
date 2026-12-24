@@ -29,10 +29,6 @@ final class TodoItem: Codable {
     }
 }
 
-extension TodoItem {
-    var titleColor: KeyPath<Theme, Color> { done ? \.mutedText : \.text }
-}
-
 /// Everything saved between runs.
 struct SavedTodos: Codable {
     var tasks: [TodoItem]
@@ -81,6 +77,7 @@ extension TodoModel {
     private var remaining: Int { saved.tasks.count - finished }
 
     var theme: Theme { saved.darkMode ? .dark : .light }
+    var sheet: StyleSheet { .app(theme) }
     var canAdd: Bool { !trimmedDraft.isEmpty }
     var count: String { "\(remaining) left" }
     var progress: Double { saved.tasks.isEmpty ? 0 : Double(finished) / Double(saved.tasks.count) }

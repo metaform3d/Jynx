@@ -130,4 +130,14 @@ private final class StyledModel {
         #expect(size(.dismiss(.ok).tag(.tall)) == Size(width: 50, height: 44))
         #expect(size(.textField(\.title).tag(.title)).height > size(.textField(\.title)).height)
     }
+
+    @Test func aTagTheSheetDoesNotHaveIsReported() {
+        let missing = StyleTag("missing on purpose"), hidden = StyleTag("not used yet")
+        _ = arranged(.vStack(.page, [.text("a", missing), .text("b").tag(hidden, when: \.isTight)]))
+        #if DEBUG
+        #expect(UnknownTags.reported.contains(missing))
+        #endif
+        #expect(!UnknownTags.reported.contains(hidden))
+        #expect(!UnknownTags.reported.contains(.page))
+    }
 }

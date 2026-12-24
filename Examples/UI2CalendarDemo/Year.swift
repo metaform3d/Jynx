@@ -57,15 +57,3 @@ final class GoalsDraft {
     var isValid: Bool { names[..<count].allSatisfy { $0.contains { !$0.isWhitespace } } }
     subscript(isUsed goal: Int) -> Bool { goal <= count }
 }
-
-/// Colours of the app's own.
-extension Theme {
-    subscript(goal goal: Int) -> Color {
-        switch goal {
-        case 1: Color(hex: 0x18F079)
-        case 2: Color(hex: 0xF0B018)
-        case 3: Color(hex: 0x1888F0)
-        default: Color(hex: 0x534B58)
-        }
-    }
-}

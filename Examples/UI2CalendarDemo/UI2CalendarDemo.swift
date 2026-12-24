@@ -13,21 +13,21 @@ struct UI2CalendarDemo: App {
 
     init(context: AppContext) {
         self.context = context
-        let year = Year(), draft = GoalsDraft()
+        let year = Year(), draft = GoalsDraft(), style = StyleSheet.app(.dark)
 
         // The month's dialog has a different structure for each month, so it is made when shown.
         func open(_ month: Int) {
-            context.addModalLayer("month") { Layout(year, theme: .dark, .month(month, of: year).dialog(width: 300)) }
+            context.addModalLayer("month") { Layout(year, style: style, .month(month, of: year).dialog(width: 300)) }
             context.showModalLayer("month", [.fade, .blur])
         }
-        context.addModalLayer("goals", Layout(draft, theme: .dark, .goals().dialog(width: 440)))
-        context.addModalLayer("clear", Layout(year, theme: .dark, .vStack(gap: 14, [
-            .text("Clear all marked days?", size: 18),
-            .text("This can't be undone.", color: \.mutedText),
+        context.addModalLayer("goals", Layout(draft, style: style, .goals().dialog(width: 440)))
+        context.addModalLayer("clear", Layout(year, style: style, .vStack(.sections, [
+            .text("Clear all marked days?", .heading),
+            .text("This can't be undone.", .info),
             .hStack([.dismiss(.cancel), .dismiss(.ok)]).hAlign(.end),
         ]).dialog(width: 300)))
 
-        let title: UIElement<Year> = .text(\.title, size: 22)
+        let title: UIElement<Year> = .text(\.title, .title)
         let buttons: UIElement<Year> = .hStack([
             .button("Goals") { year in
                 draft.load(from: year)
@@ -38,7 +38,7 @@ struct UI2CalendarDemo: App {
             },
         ]).keepWidth()
 
-        layout = Layout(year, theme: .dark, .vStack(gap: 12, [
+        layout = Layout(year, style: style, .vStack(.page, [
             .firstFitting([
                 .hStack([title, .hSpacer(), .summary(), .hSpacer(), buttons]),
                 .vStack([.hStack([title, .hSpacer(), buttons]), UIElement.summary().hAlign(.center)]),
@@ -47,7 +47,7 @@ struct UI2CalendarDemo: App {
                 UIElement.days(of: year, open: open).hAlign(.center),
                 .bars(of: year, open: open),
             ]),
-        ]).padding(20))
+        ]))
         layout.show(in: context)
     }
 
@@ -63,10 +63,7 @@ struct UI2CalendarDemo: App {
 extension UIElement {
     /// A panel in the middle of the window.
     func dialog(width: Double) -> UIElement {
-        padding(20).frame(width: width)
-            .background(\.surface, cornerRadius: 12)
-            .border(cornerRadius: 12)
-            .centered().padding(16)
+        tag(.dialog).frame(width: width).centered().tag(.margin)
     }
 }
 
@@ -75,13 +72,10 @@ extension UIElement<Year> {
     static func summary() -> UIElement {
         var parts: [UIElement] = []
         for goal in 1...3 {
-            if goal > 1 { parts.append(.rectangle(\.border, width: 3, height: 22).show(\.[hasGoal: goal])) }
-            parts.append(.hStack([
-                .circle(\.[goal: goal], diameter: 12),
-                .text(\.[goalText: goal], color: \.[goal: goal]),
-            ]).show(\.[hasGoal: goal]))
+            if goal > 1 { parts.append(.empty.tag(.separator).show(\.[hasGoal: goal])) }
+            parts.append(.hStack(.goal(goal), [.empty.tag(.dot), .text(\.[goalText: goal])]).show(\.[hasGoal: goal]))
         }
-        return .hStack(parts).keepWidth().padding(12).border(cornerRadius: 10)
+        return .hStack(parts).keepWidth().tag(.summary)
     }
 
     /// A button for every day, a month to a row.
@@ -91,9 +85,9 @@ extension UIElement<Year> {
             cells.append(.button(Year.monthNames[month], .secondary) { _ in open(month) })
             var days: [UIElement] = []
             for number in 1...length { days.append(.day(number, of: month, in: year)) }
-            cells.append(.hStack(gap: 2, days))
+            cells.append(.hStack(.days, days))
         }
-        return .grid(columns: 2, gap: 12, rowGap: 6, alignment: .stretch, cells)
+        return .grid(columns: 2, alignment: .stretch, cells).tag(.year)
     }
 
     /// A bar for every month.
@@ -104,14 +98,14 @@ extension UIElement<Year> {
             cells.append(.text(Year.monthNames[month]))
             cells.append(.button(MonthFace(days: first..<first + length)) { _ in open(month) })
         }
-        return .grid(columns: 2, gap: 12, rowGap: 6, cells)
+        return .grid(columns: 2, cells).tag(.year)
     }
 
     /// One month as a calendar page.
     static func month(_ month: Int, of year: Year) -> UIElement {
         var cells: [UIElement] = Array(repeating: .empty, count: (year.firstWeekday + year.firstDay(ofMonth: month) - 1) % 7)
         for number in 1...year.monthLengths[month] { cells.append(.day(number, of: month, in: year)) }
-        return .vStack(gap: 14, [
+        return .vStack(.sections, [
             .hStack([.text(\.title), .hSpacer(), .text(Year.monthNames[month]), .hSpacer(), .dismiss(.cancel)]),
             .grid(equalColumns: 7, cells),
         ])
@@ -128,18 +122,18 @@ extension UIElement<GoalsDraft> {
     static func goals() -> UIElement {
         var rows: [UIElement] = []
         for goal in 1...3 {
-            rows.append(.hStack(gap: 10, [
-                .circle(\.[goal: goal], diameter: 12),
+            rows.append(.hStack(.field, [
+                .empty.tag(.goal(goal), .dot),
                 .textField(\.names[goal - 1], placeholder: "Name"),
             ]).enable(\.[isUsed: goal]))
         }
-        return .vStack(gap: 14, [
+        return .vStack(.sections, [
             .hStack([
-                .text("Goals", size: 18), .hSpacer(),
-                .text("How many", color: \.mutedText),
+                .text("Goals", .heading), .hSpacer(),
+                .text("How many", .info),
                 .choice([("1", 1), ("2", 2), ("3", 3)], selection: \.count),
             ]),
-            UIElement.vStack(gap: 14, rows).startsFocused(),
+            UIElement.vStack(.sections, rows).startsFocused(),
             .hStack([.dismiss(.cancel), .dismiss(.ok).enable(\.isValid)]).hAlign(.end),
         ])
     }
