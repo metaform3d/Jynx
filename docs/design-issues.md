@@ -10,10 +10,6 @@ Move an entry to **Resolved** (with the decision and commit) once it's settled.
 
 *Raised 2026-12-25, from the first manual tests.*
 
-**Editing text on an iPhone:** a long press doesn't offer copy and paste, and a selection has no
-handles, because Safari sees only the canvas. Proposed: try a real text field placed over the
-drawn one, on its own first.
-
 **No solution yet:** UIDemo is unusable in a very short window.
 
 **Accepted:** in Firefox, the bottom of UI2CalendarDemo jitters by a pixel while the window's height is

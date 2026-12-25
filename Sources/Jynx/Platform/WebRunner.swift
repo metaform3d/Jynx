@@ -94,6 +94,8 @@ final class WebLoop<A: App> {
     var animationFrame: JSClosure?
     var listeners: [JSClosure] = []
     var textInput: WebTextInput?
+    /// The browser's own fields over the app's. Only on a phone or tablet.
+    var textFields: WebTextFields?
     /// The last pointer position seen, for a cancelled press.
     var lastPointer: PointerEvent?
     /// `window.__jynx`: frame count and backend, for tests and debugging.
@@ -123,11 +125,17 @@ final class WebLoop<A: App> {
             syncTextInput()
         })
         OnScreenKeyboard.isLikely = JSObject.global.matchMedia!("(hover: none) and (pointer: coarse)").matches.boolean ?? false
+        if OnScreenKeyboard.isLikely {
+            textFields = WebTextFields(canvas: canvas, onChange: { [unowned self] in syncTextInput() }, onEnd: { [unowned self] in
+                root.endTextInput()
+                syncTextInput()
+            })
+        }
         Clipboard.writer = { [unowned self] in textInput?.copy($0) }
         // A press on the canvas would take the page's focus from the text input (closing the
         // on-screen keyboard), as the default action of the mouse event that follows it.
         listen(canvas, "mousedown", passive: false) { [self] e in
-            if textInput?.isFocused == true { _ = e.preventDefault() }
+            if textInput?.isFocused == true || textFields?.isFocused == true { _ = e.preventDefault() }
         }
         // iOS shows the keyboard only for a focus made while handling these.
         listen(canvas, "touchend") { [self] _ in syncTextInput() }
@@ -182,6 +190,8 @@ final class WebLoop<A: App> {
         listen(JSObject.global, "keydown", passive: false) { [self] e in
             guard let code = Self.keyCode(e) else { return }
             let key = e.key.string ?? ""
+            // One of the browser's own fields does its own editing.
+            if textFields?.contains(e.target.object) == true, !["Enter", "Tab", "Escape"].contains(key) { return }
             // In the text input, typing and Backspace reach the app through it (see WebTextInput).
             let inTextInput = textInput.map { e.target.object == $0.element } ?? false
             if inTextInput && key == "Backspace" { return }
@@ -209,6 +219,7 @@ final class WebLoop<A: App> {
         }
         // Pasting comes with its text here, from the keyboard or a menu, without asking permission.
         listen(JSObject.global, "paste", passive: false) { [self] e in
+            if textFields?.contains(e.target.object) == true { return }
             guard let text = e.clipboardData.object?.getData?("text/plain").string, !text.isEmpty else { return }
             if send(.edit(.paste(text))) { _ = e.preventDefault() }  // or it would go into the text input too
         }
@@ -286,6 +297,8 @@ final class WebLoop<A: App> {
     /// The text input follows where the app takes text, if anywhere.
     private func syncTextInput() {
         let whole = LayerGeometry(rect: Rect(x: 0, y: 0, width: Double(context.width), height: Double(context.height)))
+        // The fields first: those they cover don't use the text input.
+        if let textFields { textFields.sync(root.context.router.textFields()) }
         textInput?.sync(area: root.textInputArea(in: whole))
     }
 

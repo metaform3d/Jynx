@@ -64,6 +64,10 @@ public protocol Layer: AnyObject, Drawing {
     /// The user closed the on-screen keyboard: stop taking text (`textInputArea` should become
     /// nil), or the next tap anywhere opens it again. For the focused layer. The default does nothing.
     func endTextInput()
+    /// The text fields that can be used now, for the platform to put its own over (see
+    /// `RealTextField`). Asked after events and frames, only on phones and tablets in a browser. A
+    /// field returned here leaves the editing to the platform. The default is none.
+    func textFields(in geometry: LayerGeometry) -> [RealTextField]
 }
 
 extension Layer {
@@ -78,6 +82,7 @@ extension Layer {
     public func update(_ time: FrameTime) {}
     public func textInputArea(in geometry: LayerGeometry) -> Rect? { nil }
     public func endTextInput() {}
+    public func textFields(in geometry: LayerGeometry) -> [RealTextField] { [] }
 }
 
 @MainActor
@@ -335,6 +340,21 @@ class LayerStack {
     /// The top layer taking the pointer at (x, y), in `area`'s pixels.
     private func hit(x: Double, y: Double, _ geometries: [ObjectIdentifier: LayerGeometry]) -> (any Layer)? {
         pointerCandidates.last { takesPointer($0, x: x, y: y, geometries) }
+    }
+
+    /// The text fields in the layers that can get the pointer.
+    func textFields() -> [RealTextField] {
+        let geometries = geometries()
+        return pointerCandidates.flatMap { layer in
+            layer.textFields(in: geometries[ObjectIdentifier(layer)] ?? LayerGeometry(rect: area)).map { field in
+                var outer = field
+                outer.focus = { [weak self] in
+                    self?.focus(layer)
+                    field.focus()
+                }
+                return outer
+            }
+        }
     }
 
     /// Where the focused layer takes text, in app pixels (see `Layer.textInputArea(in:)`).

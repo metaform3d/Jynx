@@ -36,6 +36,16 @@ final class LayoutLayer: Layer {
     var drawing: DrawStrategy { group.drawing }
     func textInputArea(in geometry: LayerGeometry) -> Rect? { focus.current?.currentTextInputArea }
     func endTextInput() { focus.endTextInput() }
+    func textFields(in geometry: LayerGeometry) -> [RealTextField] {
+        focus.findControls().filter(\.layer.isTextInput).flatMap { [focus] host in
+            host.currentTextFields.map { field in
+                var field = field
+                field.isFocused = focus.current === host
+                field.focus = { focus.move(to: host) }
+                return field
+            }
+        }
+    }
 }
 
 /// Covers the app's area for other layers to be placed in. The pointer goes through it.

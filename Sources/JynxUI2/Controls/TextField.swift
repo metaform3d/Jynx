@@ -14,6 +14,10 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
     private var isFocused = false
     private var isCaretVisible = true
     private var width = 0.0
+    /// The platform has a field of its own over this one, which does the editing. This only draws
+    /// the text, scrolled as it is there.
+    private var hasRealField = false
+    private var realScroll = 0.0
 
     @ObservationIgnored private let context: LayerContext<Model>
     @ObservationIgnored private let text: Binding<String>
@@ -49,7 +53,31 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
     public var usesDrags: Bool { true }
     public var states: [StyleTag] { isFocused ? [.focused] : [] }
 
-    public func textInputArea(in geometry: LayerGeometry) -> Rect? { isFocused ? geometry.rect : nil }
+    public func textInputArea(in geometry: LayerGeometry) -> Rect? { isFocused && !hasRealField ? geometry.rect : nil }
+
+    public func textFields(in geometry: LayerGeometry) -> [RealTextField] {
+        if !hasRealField { hasRealField = true }
+        let style = context.layoutStyle(), scale = 1 / geometry.scale
+        var visible = geometry.rect
+        if let shown = context.scroll?.area {
+            let place = context.place()
+            let corner = geometry.toPixels(x: shown.x - place.x, y: shown.y - place.y)
+            let x0 = max(visible.x, corner.x), y0 = max(visible.y, corner.y)
+            let x1 = min(visible.maxX, corner.x + shown.width * scale), y1 = min(visible.maxY, corner.y + shown.height * scale)
+            visible = Rect(x: x0, y: y0, width: max(0, x1 - x0), height: max(0, y1 - y0))
+        }
+        return [RealTextField(
+            id: ObjectIdentifier(self), area: geometry.rect, visible: visible, font: style.text.font, size: style.text.size * scale,
+            padding: (padding.left * scale, padding.right * scale), text: text.get(), caretColor: style[TextFieldStyle.self].caret,
+            edit: { [weak self] new in
+                guard let self, new != text.get() else { return }
+                text.set(new)
+            },
+            scroll: { [weak self] pixels in
+                guard let self, pixels / scale != realScroll else { return }
+                realScroll = pixels / scale
+            })]
+    }
 
     public func tookKeyboard() {
         isFresh = true
@@ -148,7 +176,7 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
         isCaretVisible = true
         blink?.cancel()
         blink = nil
-        guard isFocused else { return }
+        guard isFocused, !hasRealField else { return }
         blink = Task { @MainActor [weak self] in
             while true {
                 try? await Task.sleep(for: .milliseconds(530))
@@ -168,20 +196,20 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
         let visible = width - padding.horizontal
         let caretX = textWidth(characters[..<editor.caret])
         hidden = min(max(hidden, caretX - visible + 2), caretX)
-        hidden = max(0, min(hidden, textWidth(characters[...]) - visible + 2))
+        hidden = hasRealField ? realScroll : max(0, min(hidden, textWidth(characters[...]) - visible + 2))
 
         let canvas = target.canvas, bounds = target.bounds
         canvas.drawBox(style, in: bounds)
         canvas.clip(x: padding.left - 1, y: 0, width: visible + 2, height: bounds.height)
         let x0 = padding.left - hidden, middle = bounds.height / 2, height = font.metrics(size: style.text.size).lineHeight
         let selection = editor.selection
-        if isFocused, !selection.isEmpty {
+        if isFocused, !hasRealField, !selection.isEmpty {
             let start = textWidth(characters[..<selection.lowerBound]), end = textWidth(characters[..<selection.upperBound])
             canvas.fillRect(x: x0 + start, y: middle - height / 2, width: end - start, height: height, color: style.dimmed(values.selection))
         }
         canvas.fillText(text.isEmpty ? placeholder : text, x: x0, y: middle, size: style.text.size,
                         color: style.dimmed(text.isEmpty ? values.placeholder : style.text.color), font: font, baseline: .middle)
-        if isFocused, isCaretVisible, selection.isEmpty {
+        if isFocused, !hasRealField, isCaretVisible, selection.isEmpty {
             canvas.fillRect(x: x0 + caretX - 0.75, y: middle - height * 0.4, width: 1.5, height: height * 0.8, color: style.dimmed(values.caret))
         }
     }

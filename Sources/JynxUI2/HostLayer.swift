@@ -95,6 +95,8 @@ final class HostLayer: Layer {
     }
     var currentTextInputArea: Rect? { isShown ? layer.textInputArea(in: geometry) : nil }
 
+    var currentTextFields: [RealTextField] { canTakeFocus ? layer.textFields(in: geometry) : [] }
+
     // The rest is the layer's own.
     var placement: LayerPlacement { layer.placement }
     var zIndex: Double { layer.zIndex }

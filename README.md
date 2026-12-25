@@ -598,6 +598,10 @@ into the input, including words the keyboard composes and corrects, reaches the 
 events and Backspace presses. This works the same with a physical keyboard, so desktop IMEs and
 pasting into a text field work too.
 
+On a phone or tablet, JynxUI2's text fields go further: a layer can describe its text fields
+(`Layer.textFields(in:)`), and the browser gets a transparent `<input>` over each, which does the editing.
+So long presses, the copy and paste menu and the selection handles work as in any page.
+
 When the user closes the keyboard, the focused layer is told (`Layer.endTextInput()`) and a text
 field gives up the focus, so the next tap elsewhere doesn't open it again.
 

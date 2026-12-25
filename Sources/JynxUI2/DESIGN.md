@@ -444,10 +444,25 @@ From trying UIDemo on an iPhone:
 - **A layer can draw over the elements inside it,** with an `overlay`. The line needs it, as a list's own
   layer is behind its rows. `ListLook.drawDrag` sets how it looks.
 
+## Step 17: editing text on a phone
+
+*2026-12-25*
+
+- **A real text field of the browser lies over each text field,** on phones and tablets. The copy and paste
+  menu, the handles, the magnifier and the arrows from field to field come only with those. It takes the
+  touches and does the editing, and shows the caret and selection. Its text is transparent: `TextFieldLayer`
+  still draws the text, so its look comes from the style sheet as always, and it is cut off where the UI is.
+- **It is there before the first tap.** Tried on an iPhone in a page of its own: a field that came with
+  the tap didn't behave like a real one at first. One that was always there did.
+- **A layer describes its fields** (`Layer.textFields(in:)`, with `RealTextField`), and the browser's are made to
+  match after each event and frame. Nothing else in the UI knows about them. Elsewhere
+  `LineEditor` does the editing.
+
 ## Open
 
-- On a phone, text fields have no copy and paste menu, and no handles on the selection.
-
+- On a phone, a finger that starts on a text field doesn't scroll what the field is in.
+- Characters that the font doesn't have, such as emoji, are drawn as a box. On a phone the caret is then a
+  little off, as the browser's field uses another font for them.
 - Working out where layers are in every frame, though they only move with a layout: now the
   largest cost of drawing many (1.1 of 3.6 ms in the calendar).
 - Reordering list rows with the keyboard.

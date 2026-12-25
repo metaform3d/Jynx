@@ -10,6 +10,8 @@ import JynxCore
 public final class Font: @unchecked Sendable {  // immutable after init; stb only reads it
     private let info: UnsafeMutablePointer<stbtt_fontinfo>
     private let data: UnsafeMutableRawPointer?  // owned copy of the font file, if any
+    /// The font file. It lives as long as the font.
+    public let file: UnsafeBufferPointer<UInt8>
     /// Vertical metrics in font units (ascent up from the baseline, descent down: negative).
     let ascent, descent, lineGap: Int32
     let unitsPerEm: Float
@@ -20,12 +22,13 @@ public final class Font: @unchecked Sendable {  // immutable after init; stb onl
     public convenience init?(data bytes: [UInt8], index: Int = 0) {
         let copy = UnsafeMutableRawPointer.allocate(byteCount: max(bytes.count, 1), alignment: 4)
         bytes.withUnsafeBytes { copy.copyMemory(from: $0.baseAddress!, byteCount: bytes.count) }
-        self.init(bytes: UnsafePointer(copy.assumingMemoryBound(to: UInt8.self)), owned: copy, index: index)
+        self.init(bytes: UnsafePointer(copy.assumingMemoryBound(to: UInt8.self)), count: bytes.count, owned: copy, index: index)
     }
 
-    private init?(bytes: UnsafePointer<UInt8>, owned: UnsafeMutableRawPointer?, index: Int) {
+    private init?(bytes: UnsafePointer<UInt8>, count: Int, owned: UnsafeMutableRawPointer?, index: Int) {
         info = .allocate(capacity: 1)
         data = owned
+        file = UnsafeBufferPointer(start: bytes, count: count)
         let offset = stbtt_GetFontOffsetForIndex(bytes, Int32(index))
         guard offset >= 0, stbtt_InitFont(info, bytes, offset) != 0 else {
             info.deallocate()
@@ -46,7 +49,7 @@ public final class Font: @unchecked Sendable {  // immutable after init; stb onl
     }
 
     /// Jynx's built-in font (Noto Sans Regular, subset; SIL Open Font License 1.1).
-    public static let `default`: Font = Font(bytes: jynx_default_font_data(), owned: nil, index: 0)!
+    public static let `default`: Font = Font(bytes: jynx_default_font_data(), count: Int(jynx_default_font_size), owned: nil, index: 0)!
 
     // MARK: Metrics
 

@@ -10,12 +10,13 @@ Upload with `Scripts/vercel-make <demo>`. Each upload replaces the last.
 
 ### UIDemo
 
-- [ ] Close the keyboard with its checkmark, then tick a task: the keyboard stays closed
 - [ ] With the keyboard open, tick a task: the keyboard stays open
 - [ ] With the keyboard open and a task typed, tap "Add": the task is added and the keyboard stays open
 - [ ] With the keyboard open, switch to another app and back, then tap the field once: the keyboard opens
+- [ ] Type more than fits, then drag a handle to the start: the highlight stays on the right letters
+- [ ] Set the zoom to 150%, then select a word in the field: the highlight is on that word
 - [ ] Hold the E key and choose é: it appears once in the field
-- [ ] Type an emoji, then delete it: it goes in one press
+- [ ] Take one of the keyboard's suggestions: the word appears once
 - [ ] Flick the list, then touch it while it moves: it stops, and nothing is ticked
 - [ ] Scroll the list with a finger that starts on a checkbox: the task isn't ticked
 - [ ] Scroll the list with a finger that starts on an X: the task isn't deleted
@@ -30,7 +31,7 @@ Upload with `Scripts/vercel-make <demo>`. Each upload replaces the last.
 - [ ] Open the page: months show bars, and everything fits the screen
 - [ ] Tap a month: its dialog opens with days large enough to tap
 - [ ] Tap a day in the dialog: only that day is marked
-- [ ] Open "Goals" and tap a name: the keyboard opens without covering that name
+- [ ] In "Goals", with the keyboard open, tap its up and down arrows: the page scrolls no more than it needs to
 
 ## Desktop browser
 

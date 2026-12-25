@@ -64,4 +64,5 @@ final class ModalLayoutLayer: Layer {
     var drawing: DrawStrategy { layer.drawing }
     func textInputArea(in geometry: LayerGeometry) -> Rect? { layer.textInputArea(in: geometry) }
     func endTextInput() { layer.endTextInput() }
+    func textFields(in geometry: LayerGeometry) -> [RealTextField] { layer.textFields(in: geometry) }
 }
