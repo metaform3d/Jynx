@@ -1,97 +1,56 @@
 # Manual tests
 
-Things to check by hand in the JynxUI2 demos, because the automated tests don't cover how they
-feel, or need a real window, clipboard or browser. Notes in *italics* are behaviour expected
-from the code that may not be what we want.
+Checks still to be done by hand, because the automated tests can't tell how something feels, or
+need a real phone, clipboard or window. Each is one action in one configuration. Delete a line
+when it passes. When it fails, say what happened under it. Add a line when a change needs one.
 
-Last full pass: not yet done.
+## iPhone, Safari
 
-## UIDemo
+Upload with `Scripts/vercel-make <demo>`. Each upload replaces the last.
 
-It uses your real saved to-do list. To use a scratch one instead:
+### UIDemo
 
-    JYNX_STATE_DIR=/tmp/jynx-test Scripts/run-native.sh UIDemo
+- [ ] Close the keyboard with its checkmark, then tick a task: the keyboard stays closed
+- [ ] With the keyboard open, tick a task: the keyboard stays open
+- [ ] With the keyboard open and a task typed, tap "Add": the task is added and the keyboard stays open
+- [ ] With the keyboard open, switch to another app and back, then tap the field once: the keyboard opens
+- [ ] Hold the E key and choose é: it appears once in the field
+- [ ] Type an emoji, then delete it: it goes in one press
+- [ ] Flick the list, then touch it while it moves: it stops, and nothing is ticked
+- [ ] Scroll the list with a finger that starts on a checkbox: the task isn't ticked
+- [ ] Scroll the list with a finger that starts on an X: the task isn't deleted
+- [ ] Drag a row by its grip: the row moves and the list doesn't scroll
+- [ ] Drag the zoom slider: it follows the finger
+- [ ] Look closely at small text: it is sharp
+- [ ] Reload the page: the tasks are kept
 
-### Text field
+### UI2CalendarDemo
 
-- [ ] The first click selects everything, the next places the caret, and a double-click selects all
-- [ ] Dragging selects, including past either end of a long line
-- [ ] Shift with arrows, Home, End or a click extends the selection
-- [ ] Cut, copy and paste work with another app, and pasted lines are joined with spaces
-- [ ] Accents, emoji and input methods type correctly
-- [ ] Switching windows hides the caret and brings it back
-      (*clicking back into the field will probably select everything*)
+- [ ] Open the page: months show bars, and everything fits the screen
+- [ ] Tap a month: its dialog opens with days large enough to tap
+- [ ] Tap a day in the dialog: only that day is marked
+- [ ] Open "Goals" and tap a name: the keyboard opens without covering that name
 
-### List
+## Desktop browser
 
-- [ ] Dragging by the grip feels right, including past the tall wrapped task and quickly to either end
-- [ ] Pressing an X, sliding off and releasing doesn't delete
-- [ ] "Hide finished" removes the grips, and ticking a task then makes it disappear
-- [ ] With a long list, the wheel or touchpad scrolls the right way at a good speed, and rows are
-      cut off cleanly
-- [ ] Dragging works while scrolled (*it won't scroll by itself at the edges*)
+Serve with `Scripts/run-web.sh <demo>`.
 
-### Everything else
+### UIDemo
 
-- [ ] Tab reaches every control, the arrows move the zoom slider, and Space ticks a task
-- [ ] Clicking "Add" leaves the caret in the field
-- [ ] Resizing the window very narrow and very short stays usable
-- [ ] The zoom slider is comfortable to drag, though it moves as the UI scales
-- [ ] Dark and light mode are readable, including disabled buttons
-- [ ] "Clear finished": both Cancel and Delete work
-- [ ] After quitting and restarting, ticks, order, zoom and theme are all kept
-- [ ] Text and lines are sharp on a high-density screen
+- [ ] Type an emoji from the system's emoji picker (often Ctrl+. or Super+.): it appears once in the field
 
-## UI2Demo
+## Linux window
 
-    Scripts/run-native.sh UI2Demo
+Run with `Scripts/run-native.sh <demo>`. UIDemo uses your real saved list, unless you put
+`JYNX_STATE_DIR=/tmp/jynx-test` before the command.
 
-- [ ] The lamp enables the choice
-- [ ] "Large" shows the note, and everything below moves down
-- [ ] "Next counter" swaps the counters, and each keeps its own count
-- [ ] "Reset" turns the lamp off and disables itself
+### UIDemo
 
-## UI2ListDemo
+- [ ] Copy text in another app and press Ctrl+V in the field: it is pasted
+- [ ] Select text in the field, press Ctrl+C, and paste it in another app: it is the same text
+- [ ] Click in the field, switch to another window and back: the caret hides, then returns
+- [ ] Tick a task, quit and start again: it is still ticked
 
-    Scripts/run-native.sh UI2ListDemo
+### UI2CalendarDemo
 
-- [ ] "Add" adds a row, and "Clear done" removes the ticked ones
-- [ ] A ticked row stays ticked when dragged
-- [ ] Turning off "Edit" removes the grips and delete marks
-
-## UI2CalendarDemo
-
-    Scripts/run-native.sh UI2CalendarDemo
-
-### Layout
-
-- [ ] Narrowing the window swaps the days for bars, and the header for two rows, at sensible widths
-- [ ] Making it shorter shrinks everything a little before anything is cut off
-- [ ] Days, bars and buttons show the pointer over them, and presses
-
-### Dialogs
-
-- [ ] A month's name or bar opens that month, with the first day in the right column
-- [ ] Marking days in the dialog also changes them behind it, and in the totals
-- [ ] "Goals": lowering the number disables rows, and an empty name disables the check mark
-- [ ] The X and Escape leave the goals as they were; opening it again shows them unedited
-- [ ] "Clear" only clears after the check mark
-
-### Keyboard
-
-- [ ] Tab and Shift-Tab go through everything in a natural order, skipping disabled days
-- [ ] The ring is easy to see, and goes away after a click
-- [ ] Space and Enter press buttons, and the arrows change "How many"
-- [ ] In "Goals" the first name has the keyboard at once, and Tab goes to the next
-- [ ] After closing a dialog, the ring is back where it was
-
-## Browser
-
-    Scripts/run-web.sh UIDemo
-
-- [ ] The text field and list checks above, including copy and paste
-- [ ] Reloading the page keeps the list
-- [ ] On a phone, the on-screen keyboard appears for the field
-      (*it may appear at startup, since the field starts focused*)
-- [ ] In UI2CalendarDemo, Tab stays in the page and moves between controls
-- [ ] On a phone, the list scrolls (*dragging a finger probably won't scroll: only wheel events are handled*)
+- [ ] Drag the window's edge: the layout follows smoothly
