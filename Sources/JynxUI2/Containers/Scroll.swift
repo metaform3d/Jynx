@@ -13,7 +13,15 @@ final class ScrollState {
 /// to a little, and takes a column's slack.
 struct ScrollArrangement: Arrangement {
     static let barSpace = 10.0
+    /// Left between a control and the edge when scrolling to show it: room for its ring.
+    static let margin = 8.0
     var offset: Double
+
+    /// The offset nearest `old` that shows `part` of the content; its top, if there isn't room for it all.
+    static func offset(showing part: Range<Double>, from old: Double, height: Double, contentHeight: Double) -> Double {
+        let new = min(max(old, part.upperBound + margin - height), part.lowerBound - margin)
+        return min(max(0, new), max(0, contentHeight - height))
+    }
 
     func width(children: [Extent]) -> Extent { children.overlaid.grown(by: Self.barSpace) }
     func placeX(in width: Double, children: [Extent]) -> [Segment] { children.align(in: width - Self.barSpace, .stretch) }

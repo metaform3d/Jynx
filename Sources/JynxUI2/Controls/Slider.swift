@@ -8,6 +8,9 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, C
     public let cache = DrawCache()
     public var placement = LayerPlacement.fill
     private var isPressed = false
+    /// Where the slider was when it was pressed. A drag is measured there, since the value may move
+    /// or resize the slider itself (a zoom, say), which would change the value again.
+    @ObservationIgnored private var pressed = LayerGeometry(rect: .zero)
     private var isHovered = false
     @ObservationIgnored private let context: LayerContext<Model>
     @ObservationIgnored private let value: Binding<Double>
@@ -30,10 +33,14 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, C
         switch event {
         case .pointerDown(let p) where p.button == .primary:
             isPressed = true
+            pressed = geometry
             set(x: p.x, in: geometry.bounds)
         case .pointerMove(let p):
             isHovered = true
-            if isPressed { set(x: p.x, in: geometry.bounds) }
+            if isPressed {
+                let pixel = geometry.toPixels(x: p.x, y: p.y)
+                set(x: pressed.toLocal(x: pixel.x, y: pixel.y).x, in: pressed.bounds)
+            }
         case .pointerUp(let p) where p.button == .primary:
             isPressed = false
         case .pointerExit:

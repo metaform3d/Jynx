@@ -107,6 +107,49 @@ final class Junction {
     /// The layers of this element and those in it, in the order they were described.
     var hosts: [HostLayer] { (host.map { [$0] } ?? []) + children.flatMap(\.hosts) }
 
+    /// The elements around `target`, outermost first, each with the index of the child it is in.
+    /// Nil if it isn't in this element.
+    private func path(to target: HostLayer) -> [(junction: Junction, child: Int)]? {
+        if host === target { return [] }
+        for (index, child) in children.enumerated() {
+            if let rest = child.path(to: target) { return [(self, index)] + rest }
+        }
+        return nil
+    }
+
+    /// Scrolls whatever `target` is in, as little as needed to show it.
+    func reveal(_ target: HostLayer) {
+        guard let path = path(to: target), let last = path.last else { return }
+        // From the inside out, where it will be after the scrolling so far.
+        let rect = last.junction.children[last.child].rect, height = rect.height
+        var y = rect.y
+        for (junction, _) in path.reversed() {
+            guard let scroll = junction.scroll, let content = junction.children.first?.rect else { continue }
+            let top = y - content.y
+            scroll.offset = ScrollArrangement.offset(showing: top..<(top + height), from: scroll.offset,
+                                                     height: junction.rect.height, contentHeight: content.height)
+            y = junction.rect.y + top - scroll.offset
+        }
+    }
+
+    /// Offers `key` to the layers around `target`, innermost first. Returns nil if none used it.
+    func passOn(_ key: Key, from target: HostLayer) -> KeyUse? {
+        for (junction, index) in (path(to: target) ?? []).reversed() {
+            guard let host = junction.host else { continue }
+            let successor = junction.successor(of: target, inRow: index)  // before the key removes anything
+            if host.handle(key, fromChild: index) { return KeyUse(successor: successor) }
+        }
+        return nil
+    }
+
+    /// For a list: the control like `target` in the next row, or in the one before if it is in the last.
+    private func successor(of target: HostLayer, inRow index: Int) -> HostLayer? {
+        guard readRows != nil, let place = children[index].hosts.firstIndex(where: { $0 === target }),
+              let row = [index + 1, index - 1].first(where: children.indices.contains) else { return nil }
+        let hosts = children[row].hosts
+        return place < hosts.count ? hosts[place] : nil
+    }
+
     /// Reads what sizes depend on. `text` is the style of the text around this element. Returns
     /// whether anything changed that can move or resize something: a new colour can't.
     func readModel(_ sheet: StyleSheet, inside text: TextStyle) -> Bool {

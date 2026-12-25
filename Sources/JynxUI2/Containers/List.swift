@@ -112,6 +112,14 @@ final class ListLayer<List: ListModel>: PlaceableLayer, CachedDrawing {
         return true
     }
 
+    /// The Delete key deletes the row of the control that has the keyboard.
+    func handle(_ key: Key, fromChild index: Int) -> Bool {
+        guard key == .delete, list.behaviors.contains(.delete), rows.indices.contains(index) else { return false }
+        let item = rows[index].item
+        if list.uniqueItems.contains(where: { $0 === item }) { list.delete(item) }  // else it's gone, but not laid out yet
+        return true
+    }
+
     private func trackDelete(_ event: InputEvent) {
         guard let item = deleting, let row = rows.first(where: { $0.item === item }) else { return }
         if click.handle(event, in: deleteRect(row.rect)) { list.delete(item) }

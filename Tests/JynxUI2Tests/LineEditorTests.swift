@@ -79,6 +79,18 @@ import Testing
 }
 
 @Suite @MainActor struct ScrollArrangementTests {
+    @Test func showsAPartByScrollingAsLittleAsNeeded() {
+        func offset(_ part: Range<Double>, from old: Double) -> Double {
+            ScrollArrangement.offset(showing: part, from: old, height: 100, contentHeight: 300)
+        }
+        #expect(offset(60..<80, from: 50) == 50)  // in view
+        #expect(offset(150..<170, from: 0) == 78)  // below: 8 left under it
+        #expect(offset(40..<60, from: 120) == 32)  // above
+        #expect(offset(0..<20, from: 120) == 0)
+        #expect(offset(280..<300, from: 0) == 200)
+        #expect(offset(100..<280, from: 0) == 92)  // too tall: its top
+    }
+
     let content = [Extent(min: 300)]
 
     @Test func contentKeepsItsHeightAndMovesUp() {

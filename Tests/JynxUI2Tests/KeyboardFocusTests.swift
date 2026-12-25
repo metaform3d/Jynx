@@ -9,6 +9,8 @@ final class FocusLayer: PlaceableLayer {
     var isTextInput = false
     var log: [String] = []
     var drawing: DrawStrategy { .nothing }
+    var timesTaken = 0
+    func tookKeyboard() { timesTaken += 1 }
     func handle(_ event: InputEvent) -> Bool {
         switch event {
         case .focusGained: log.append("gained")
@@ -128,5 +130,45 @@ final class FocusLayer: PlaceableLayer {
         _ = focus.handle(.focusGained)
         #expect(current == 3)
         #expect(layers[3].log == ["gained", "lost", "gained"])
+        #expect(layers[3].timesTaken == 1)  // coming back isn't being given the keyboard
+    }
+
+    @Test func tabShowsWhatItReachesAndClicksDoNot() {
+        var revealed: [Int?] = []
+        let hosts = hosts
+        focus.reveal = { host in revealed.append(hosts.firstIndex { $0 === host }) }
+        _ = focus.handle(.keyDown(.tab))
+        layers[2].isTextInput = true
+        focus.pressed(on: hosts[2])
+        #expect(revealed == [0])
+    }
+
+    @Test func unusedKeysAreOfferedAroundTheControl() {
+        var offered: [Key] = []
+        focus.passOn = { key, _ in offered.append(key); return key == .delete ? KeyUse() : nil }
+        #expect(!focus.handle(.keyDown(.delete)))  // nothing has the keyboard
+        _ = focus.handle(.keyDown(.tab))
+        #expect(focus.handle(.keyDown(.delete)))
+        #expect(focus.handle(.keyDown(.space)))  // the control's own
+        #expect(focus.handle(.keyDown(.tab)))
+        #expect(offered == [.delete, .tab])
+        #expect(current == 2)
+    }
+
+    @Test func theSuccessorTakesOverOnlyFromARemovedControl() {
+        let hosts = hosts
+        focus.passOn = { _, _ in KeyUse(successor: hosts[2]) }
+        focus.move(to: hosts[0])
+        focus.layoutChanged()  // (gives it to the one that starts with it)
+        focus.move(to: hosts[0])
+        _ = focus.handle(.keyDown(.delete))
+        focus.layoutChanged()
+        #expect(current == 0)  // it is still there
+        focus.layoutChanged()
+        _ = focus.handle(.keyDown(.delete))
+        focus.findControls = { Array(hosts.dropFirst()) }
+        focus.layoutChanged()
+        #expect(current == 2)
+        #expect(focus.ringed == ObjectIdentifier(hosts[2]))
     }
 }

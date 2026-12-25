@@ -55,6 +55,8 @@ public final class Layout<Model: AnyObject & Observable> {
         self.element = element
         root = Junction(element, model: { model })
         focus.findControls = { [weak root] in root?.hosts ?? [] }
+        focus.reveal = { [weak root] in root?.reveal($0) }
+        focus.passOn = { [weak root] in root?.passOn($0, from: $1) }
     }
 
     /// Adds the UI to `context`, making its layers the first time.
@@ -110,6 +112,12 @@ public final class Layout<Model: AnyObject & Observable> {
                     if settle(in: rect, middle) { shrink = middle } else { tooBig = middle }
                 }
                 _ = settle(in: rect, shrink)
+                // With text wrapped as it is now, this is the largest exactly. Without it, the size
+                // would go up in steps while a window is resized.
+                let exact = min(rect.width / root.measureWidth().min, rect.height / root.measureHeight().min) * (1 - 1e-9)
+                if exact > shrink, exact < tooBig {
+                    if settle(in: rect, exact) { shrink = exact } else { _ = settle(in: rect, shrink) }
+                }
             }
         }
         root.placeLayers(origin: (0, 0), scale: scale * shrink)

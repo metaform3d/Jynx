@@ -90,6 +90,9 @@ final class HostLayer: Layer {
 
     var canTakeFocus: Bool { isShown && isEnabled() && layer.acceptsFocus }
     func sendKeyboard(_ event: InputEvent) -> Bool { handle(event, in: geometry) }
+    func handle(_ key: Key, fromChild index: Int) -> Bool {
+        isShown && isEnabled() && layer.handle(key, fromChild: index)
+    }
     var currentTextInputArea: Rect? { isShown ? layer.textInputArea(in: geometry) : nil }
 
     // The rest is the layer's own.

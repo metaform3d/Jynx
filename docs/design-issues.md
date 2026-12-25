@@ -10,16 +10,6 @@ Move an entry to **Resolved** (with the decision and commit) once it's settled.
 
 *Raised 2026-12-25, from the first manual tests.*
 
-**Small fixes, with a known way to do each:**
-
-- Dragging the zoom slider slowly makes it twitch, because the slider moves as the UI scales.
-  Measure the drag against where the slider was when pressed.
-- Resizing the browser window flickers. Draw as soon as the canvas changes size, instead of in the
-  next frame.
-- The caret goes to the end of the line when the window gets the focus back. It should stay put.
-- Tab reaches checkboxes that are scrolled out of view. The list should scroll to them.
-- Tab doesn't reach the list's X buttons. The Delete key could remove the focused row instead.
-
 **Dragging list rows:** it's hard to see what is happening, and the list doesn't scroll when the drag
 reaches its edge. Proposed: show an insertion line, scroll near the edges, and move the row only
 on release.
@@ -29,6 +19,9 @@ handles, because Safari sees only the canvas. Proposed: try a real text field pl
 drawn one, on its own first.
 
 **No solution yet:** UIDemo is unusable in a very short window.
+
+**Accepted:** in Firefox, the bottom of UI2CalendarDemo jitters by a pixel while the window's height is
+being dragged. Chrome is smooth with the same code.
 
 ### UI trees are built once, but look like SwiftUI
 

@@ -1,11 +1,19 @@
 import Jynx
 import Observation
 
+/// An element around the control with the keyboard used a key.
+struct KeyUse {
+    /// The control to go to if that removed the current one.
+    var successor: HostLayer?
+}
+
 /// Which control in one live UI has the keyboard, and how that changes:
 /// - Tab and Shift-Tab go through the controls in the order they are described, skipping
-///   those that are hidden or disabled.
+///   those that are hidden or disabled. What the next one is in scrolls to show it.
 /// - A click gives the keyboard to something that edits text, and to nothing else. Clicking
 ///   another control takes it away from a control that isn't for text.
+/// - A key that the control has no use for goes to the elements around it, innermost first. If
+///   that removes the control (Delete, in a list), the one like it in the next row takes over.
 /// - `.startsFocused()` says what has it at first. Without that, nothing does.
 @Observable @MainActor
 final class KeyboardFocus {
@@ -15,6 +23,12 @@ final class KeyboardFocus {
 
     /// Every control's layer, in order. Set by the layout.
     @ObservationIgnored var findControls: @MainActor () -> [HostLayer] = { [] }
+    /// Scrolls what the control is in, to show it. Set by the layout.
+    @ObservationIgnored var reveal: @MainActor (HostLayer) -> Void = { _ in }
+    /// Offers a key to the elements around the control. Set by the layout. Returns nil if none used it.
+    @ObservationIgnored var passOn: @MainActor (Key, HostLayer) -> KeyUse? = { _, _ in nil }
+    /// Takes the keyboard if the next layout doesn't have the current control any more.
+    @ObservationIgnored private weak var successor: HostLayer?
     /// Set when the UI is shown.
     @ObservationIgnored var drawRing: @MainActor (SharedDrawContext) -> Void = { _ in }
     /// Whether the UI has the keyboard, in the app and the window.
@@ -29,7 +43,15 @@ final class KeyboardFocus {
     /// After each layout: takes the keyboard from a control that is now hidden, and gives it to
     /// the one that starts with it.
     func layoutChanged() {
+        if let successor {
+            self.successor = nil
+            if successor.canTakeFocus, !findControls().contains(where: { $0 === current }) {
+                move(to: successor)
+                reveal(successor)
+            }
+        }
         if let current, !current.isShown { move(to: nil) }
+        if current == nil, ringed != nil { updateRing() }  // the control was removed
         guard !hasStarted else { return }
         hasStarted = true
         guard let first = findControls().first(where: { $0.startsFocused && $0.canTakeFocus }) else { return }
@@ -62,6 +84,7 @@ final class KeyboardFocus {
         guard host !== current else { return }
         let old = current
         current = host
+        host?.layer.tookKeyboard()
         if isActive {
             _ = old?.sendKeyboard(.focusLost)
             _ = host?.sendKeyboard(.focusGained)
@@ -83,7 +106,12 @@ final class KeyboardFocus {
         default: break
         }
         if let current, current.isShown, current.sendKeyboard(event) { return true }
-        guard case .keyDown(.tab) = event else { return false }
+        guard case .keyDown(let key) = event else { return false }
+        if let current, current.isShown, let use = passOn(key, current) {
+            successor = use.successor
+            return true
+        }
+        guard key == .tab else { return false }
         return moveToNext(backward: isShiftDown)
     }
 
@@ -94,6 +122,7 @@ final class KeyboardFocus {
         let start = order.firstIndex { $0 === current }.map { $0 + 1 } ?? 0
         guard let next = (order[start...] + order[..<start]).first(where: \.canTakeFocus) else { return false }
         move(to: next)
+        reveal(next)
         return true
     }
 

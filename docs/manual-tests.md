@@ -38,6 +38,11 @@ Serve with `Scripts/run-web.sh <demo>`.
 ### UIDemo
 
 - [ ] Type an emoji from the system's emoji picker (often Ctrl+. or Super+.): it appears once in the field
+- [ ] Drag the zoom slider slowly from one end to the other: the zoom never jumps back
+- [ ] Drag the browser window's edge: the page doesn't flicker
+- [ ] Put the caret in the middle of some text, press Alt+Tab twice: the caret is where it was
+- [ ] With more tasks than fit, press Tab until past the last one shown: the list scrolls to each
+- [ ] Press Tab to reach a task's checkbox, then Delete: the task goes, and the next has the ring
 
 ## Linux window
 

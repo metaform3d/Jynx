@@ -401,7 +401,7 @@ UI2CalendarDemo at 1100 x 560, where it has to shrink; release build, processor 
 | A goal's name changes | 16.6 ms | 9.7 ms |
 | A day is marked, which redraws all 365: they read one dictionary | 31 ms | 15 ms |
 
-## Step 13: fingers
+## Step 14: fingers
 
 *2026-12-25*
 
@@ -415,14 +415,27 @@ From trying UIDemo on an iPhone:
   keyboard only comes up for a tap. Closing it, or leaving the page, takes the
   keyboard from the field.
 
+## Step 15: small fixes from the first manual tests
+
+*2026-12-25*
+
+- **A slider measures a drag against where it was when pressed,** as its value may move or resize it (a zoom).
+- **Being given the keyboard is not the same as the window getting the focus back.** The first calls
+  `tookKeyboard()`, where a text field puts its caret at the end. `focusGained` comes for both.
+- **Tab scrolls to what it reaches,** by as little as shows it. A click doesn't: it's already in view.
+- **A key that a control has no use for goes to the elements around it,** innermost first, with the
+  index of the child it came from: `handle(_:fromChild:)`. A list uses this for the Delete key. The
+  control in the next row like the one deleted then has the keyboard.
+- **Shrinking to fit is exact.** It was to the nearest 0.002, which made the bottom of a UI move in steps
+  while its window was resized.
+
 ## Open
 
 - On a phone, text fields have no copy and paste menu, and no handles on the selection.
 
 - Working out where layers are in every frame, though they only move with a layout: now the
   largest cost of drawing many (1.1 of 3.6 ms in the calendar).
-- Scrolling to a control that Tab reaches outside the visible part.
-- Reordering and deleting list rows with the keyboard.
+- Reordering list rows with the keyboard.
 - The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.
 - `.tag` after a list goes on a box around it, so a tag for the gap between rows has to be in `.list(row, \.tasks, .rows)`.
 - Behaviors that differ by item (one that can't be deleted), and selecting rows.

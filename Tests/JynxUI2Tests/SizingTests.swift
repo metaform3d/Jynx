@@ -86,7 +86,8 @@ import Testing
             return layout.root.rect.width  // the space, in the shrunken content's points
         }
         #expect(width(100) == 100)
-        #expect(width(80) >= 100 && width(80) < 100.5)
+        // Exactly, so that it doesn't jump while a window is resized.
+        for space in [80, 80.1, 80.2, 95] { #expect(width(space) >= 100 && width(space) < 100.0001) }
         #expect(width(40) == 80)  // half size, and still too wide
         #expect(!layout.arrange(in: Rect(x: 0, y: 0, width: 40, height: 100), shrinkingTo: 0.5))
         #expect(layout.arrange(in: Rect(x: 0, y: 0, width: 80, height: 100), shrinkingTo: 0.5))

@@ -51,13 +51,16 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
 
     public func textInputArea(in geometry: LayerGeometry) -> Rect? { isFocused ? geometry.rect : nil }
 
+    public func tookKeyboard() {
+        isFresh = true
+        editor.move(to: text.get().count)
+    }
+
     public func handle(_ event: InputEvent) -> Bool {
         editor.clamp(to: text.get())
         switch event {
         case .focusGained:
             isFocused = true
-            isFresh = true
-            editor.move(to: text.get().count)
         case .focusLost:
             isFocused = false
             isShiftDown = false

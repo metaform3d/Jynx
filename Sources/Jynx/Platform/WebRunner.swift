@@ -65,12 +65,18 @@ enum PlatformRunner {
     }
 }
 
-/// Keep the canvas's pixel size in step with its CSS size.
+/// Keep the canvas's pixel size in step with its CSS size. `exact` is how many pixels the browser
+/// says it covers, if it does.
 @MainActor
-func syncCanvasSize(_ gpu: GPUContext) {
+func syncCanvasSize(_ gpu: GPUContext, exact: (width: Double, height: Double)? = nil) {
     let ratio = JSObject.global.devicePixelRatio.number ?? 1
-    let width = (gpu.canvas["clientWidth"].number ?? 0) * ratio
-    let height = (gpu.canvas["clientHeight"].number ?? 0) * ratio
+    var width = (gpu.canvas["clientWidth"].number ?? 0) * ratio
+    var height = (gpu.canvas["clientHeight"].number ?? 0) * ratio
+    // These are off by up to half a CSS pixel. If they differ by more, Chrome is imitating another
+    // device's scale, which the exact size leaves out.
+    if let exact, abs(exact.width - width) <= ratio + 1, abs(exact.height - height) <= ratio + 1 {
+        (width, height) = exact
+    }
     gpu.resize(width: Int(width.rounded()), height: Int(height.rounded()))
 }
 
@@ -218,16 +224,32 @@ final class WebLoop<A: App> {
             if JSObject.global.document.hidden.boolean == true { leavePage() }
         }
 
-        let resized = JSClosure { [self] _ in
+        let resized = JSClosure { [self] args in
+            let entry = args.first?[0] ?? .undefined
             MainActor.assumeIsolated {
-                syncCanvasSize(gpu)
+                var exact: (width: Double, height: Double)?
+                if let size = entry.devicePixelContentBoxSize.object?[0].object,
+                   let width = size.inlineSize.number, let height = size.blockSize.number {
+                    exact = (width, height)
+                }
+                syncCanvasSize(gpu, exact: exact)
                 context.displayScale = JSObject.global.devicePixelRatio.number ?? 1
                 frames.requestFrame()
+                // Resizing the canvas cleared it. Drawing in the next animation frame would show it
+                // empty until then: these come after that callback, just before the page is shown.
+                draw(timestampMs: JSObject.global.document.timeline.currentTime.number ?? 0)
             }
             return .undefined
         }
         listeners.append(resized)
-        _ = JSObject.global.ResizeObserver.function!.new(resized).observe!(canvas)
+        // The size in CSS pixels is rounded, so with a scale such as 125% it can't tell exactly how
+        // many pixels the canvas covers. With one too many or too few, the browser stretches it to
+        // fit, by an amount that changes all the time while resizing. Safari has only that size.
+        let observing = JSObject.global.Object.function!.new()
+        if JSObject.global.ResizeObserverEntry.prototype.hasOwnProperty("devicePixelContentBoxSize").boolean == true {
+            observing["box"] = .string("device-pixel-content-box")
+        }
+        _ = JSObject.global.ResizeObserver.function!.new(resized).observe!(canvas, observing)
 
         scheduleFrame()
     }
@@ -314,14 +336,20 @@ final class WebLoop<A: App> {
 
     private func frame(timestampMs: Double) {
         framePending = false
+        draw(timestampMs: timestampMs)
+        syncTextInput()  // focus can move without an event (a field removed, or focused by the app)
+        if frames.needsFrame { scheduleFrame() }
+    }
+
+    /// Draws, if a frame is needed. `timestampMs` is the same for everything between two displays
+    /// of the page.
+    private func draw(timestampMs: Double) {
         if frames.needsFrame {
             if renderWindowFrame(root, time: clock.tick(now: timestampMs / 1000)) {
                 framesDrawn += 1
                 stats["frames"] = .number(Double(framesDrawn))
             }
         }
-        syncTextInput()  // focus can move without an event (a field removed, or focused by the app)
-        if frames.needsFrame { scheduleFrame() }
     }
 }
 #endif

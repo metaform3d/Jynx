@@ -13,6 +13,13 @@ public protocol PlaceableLayer: Layer {
     /// itself that it has it, instead of getting a ring. (Whether a layer can have the keyboard
     /// at all is `acceptsFocus`.) The default is false.
     var isTextInput: Bool { get }
+    /// It was given the keyboard, by a click, Tab or the layout. `focusGained` follows, now or when
+    /// the window has the focus. That also comes, without this, each time the user returns to the
+    /// window. The default does nothing.
+    func tookKeyboard()
+    /// A key that the control with the keyboard had no use for. The control is in the element's
+    /// child at `index`. Returns false if this has no use for it either. The default does that.
+    func handle(_ key: Key, fromChild index: Int) -> Bool
     /// Whether it does something with the drag of the press it has now, as a slider does. If not,
     /// a finger that moves up or down scrolls what the layer is in, and the press is cancelled:
     /// the layer gets `pointerExit`, and no release. The default is false.
@@ -27,6 +34,8 @@ public protocol PlaceableLayer: Layer {
 
 extension PlaceableLayer {
     public var isTextInput: Bool { false }
+    public func tookKeyboard() {}
+    public func handle(_ key: Key, fromChild index: Int) -> Bool { false }
     public var usesDrags: Bool { false }
     public var states: [StyleTag] { [] }
     public func states(ofChild index: Int) -> [StyleTag] { [] }
