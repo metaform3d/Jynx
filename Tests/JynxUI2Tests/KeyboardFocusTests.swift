@@ -62,6 +62,20 @@ final class FocusLayer: PlaceableLayer {
         #expect(current == 1)
     }
 
+    @Test func closingTheOnScreenKeyboardEndsTyping() {
+        layers[0].isTextInput = true
+        focus.pressed(on: hosts[0])
+        focus.endTextInput()
+        #expect(current == nil)
+        focus.pressed(on: hosts[2])  // and nothing gives it back
+        #expect(current == nil)
+        _ = focus.handle(.keyDown(.tab))
+        _ = focus.handle(.keyDown(.tab))
+        #expect(current == 2)
+        focus.endTextInput()
+        #expect(current == 2)  // it wasn't typing
+    }
+
     @Test func onlyTheCurrentControlGetsKeys() {
         #expect(!focus.handle(.keyDown(.space)))  // nothing has the keyboard
         _ = focus.handle(.keyDown(.tab))

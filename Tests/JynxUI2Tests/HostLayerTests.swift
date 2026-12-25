@@ -48,6 +48,18 @@ final class RecordingLayer: PlaceableLayer {
         #expect(layer.log == ["down", "up"])
     }
 
+    @Test func aPressCanBeCancelled() {
+        let layer = RecordingLayer()
+        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { true }, focus: KeyboardFocus())
+        host.show(true)
+        host.cancelPress()
+        #expect(layer.log.isEmpty)
+        _ = host.handle(.pointerDown(press), in: geometry)
+        host.cancelPress()
+        _ = host.handle(.pointerUp(press), in: geometry)
+        #expect(layer.log == ["down", "exit"])
+    }
+
     @Test func hiddenLayersLetThePointerThrough() {
         let layer = RecordingLayer()
         let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { true }, focus: KeyboardFocus())

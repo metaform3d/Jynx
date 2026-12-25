@@ -32,7 +32,14 @@ final class KeyboardFocus {
         if let current, !current.isShown { move(to: nil) }
         guard !hasStarted else { return }
         hasStarted = true
-        if let first = findControls().first(where: { $0.startsFocused && $0.canTakeFocus }) { move(to: first) }
+        guard let first = findControls().first(where: { $0.startsFocused && $0.canTakeFocus }) else { return }
+        // On a phone, a field waits for a tap: only that brings up the keyboard.
+        if !(first.layer.isTextInput && OnScreenKeyboard.isLikely) { move(to: first) }
+    }
+
+    /// The user closed the on-screen keyboard.
+    func endTextInput() {
+        if let current, current.layer.isTextInput { move(to: nil) }
     }
 
     /// The UI is gone from the screen. If it comes back, it starts again.
@@ -98,7 +105,8 @@ final class KeyboardFocus {
 
 extension UIElement {
     /// The first control in the element that can have the keyboard has it when the UI is first
-    /// shown (for a modal, each time it is shown).
+    /// shown (for a modal, each time it is shown). On a phone or tablet a text field doesn't, as the
+    /// on-screen keyboard only comes up for a tap.
     public func startsFocused() -> UIElement {
         var element = UIElement(Border(.zero), [self])
         element.canStartFocused = true

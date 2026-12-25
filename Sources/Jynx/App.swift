@@ -230,6 +230,8 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
                     width: area.width / s, height: area.height / s)
     }
 
+    public func endTextInput() { context.router.focused?.endTextInput() }
+
     fileprivate func drawApp(_ frame: GPUFrame) {
         app.draw(frame)
     }

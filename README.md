@@ -598,8 +598,13 @@ into the input, including words the keyboard composes and corrects, reaches the 
 events and Backspace presses. This works the same with a physical keyboard, so desktop IMEs and
 pasting into a text field work too.
 
+When the user closes the keyboard, the focused layer is told (`Layer.endTextInput()`) and a text
+field gives up the focus, so the next tap elsewhere doesn't open it again.
+
 Touches on the canvas all go to the app (`touch-action: none`). The browser doesn't pan or
-pinch-zoom the page, and doesn't cancel a drag partway through to do so.
+pinch-zoom the page, and doesn't cancel a drag partway through to do so. The first finger is the
+pointer, with `PointerEvent.isTouch` set; others are ignored. `OnScreenKeyboard.isLikely` says
+whether the device is used mainly by touch.
 
 ### Download size
 

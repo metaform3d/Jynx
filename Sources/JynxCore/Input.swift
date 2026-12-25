@@ -40,7 +40,7 @@ public enum InputEvent: Sendable {
     /// a position p becomes (p - origin) * scale. Scroll distances are scaled too.
     public func converted(originX x: Double, originY y: Double, scale: Double = 1) -> InputEvent {
         func map(_ p: PointerEvent) -> PointerEvent {
-            PointerEvent(x: (p.x - x) * scale, y: (p.y - y) * scale, button: p.button)
+            PointerEvent(x: (p.x - x) * scale, y: (p.y - y) * scale, button: p.button, isTouch: p.isTouch)
         }
         switch self {
         case .pointerDown(let p): return .pointerDown(map(p))
@@ -82,9 +82,11 @@ public struct PointerEvent: Sendable {
     public var x: Double
     public var y: Double
     public var button: PointerButton
+    /// From a finger, not a mouse, touchpad or pen. Only the first finger down is a pointer.
+    public var isTouch: Bool
 
-    public init(x: Double, y: Double, button: PointerButton) {
-        self.x = x; self.y = y; self.button = button
+    public init(x: Double, y: Double, button: PointerButton, isTouch: Bool = false) {
+        self.x = x; self.y = y; self.button = button; self.isTouch = isTouch
     }
 }
 

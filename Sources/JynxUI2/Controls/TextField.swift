@@ -46,6 +46,7 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
 
     public var acceptsFocus: Bool { true }
     public var isTextInput: Bool { true }
+    public var usesDrags: Bool { true }
     public var states: [StyleTag] { isFocused ? [.focused] : [] }
 
     public func textInputArea(in geometry: LayerGeometry) -> Rect? { isFocused ? geometry.rect : nil }

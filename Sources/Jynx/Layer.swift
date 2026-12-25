@@ -61,6 +61,9 @@ public protocol Layer: AnyObject, Drawing {
     /// on a phone or tablet, the browser shows its on-screen keyboard while there is an area,
     /// and keeps it in view. The default is nil.
     func textInputArea(in geometry: LayerGeometry) -> Rect?
+    /// The user closed the on-screen keyboard: stop taking text (`textInputArea` should become
+    /// nil), or the next tap anywhere opens it again. For the focused layer. The default does nothing.
+    func endTextInput()
 }
 
 extension Layer {
@@ -74,6 +77,7 @@ extension Layer {
     public func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool { handle(event) }
     public func update(_ time: FrameTime) {}
     public func textInputArea(in geometry: LayerGeometry) -> Rect? { nil }
+    public func endTextInput() {}
 }
 
 @MainActor

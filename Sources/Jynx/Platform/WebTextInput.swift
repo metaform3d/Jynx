@@ -19,7 +19,11 @@ final class WebTextInput {
     let element: JSObject
     private let canvas: JSObject
     private let send: @MainActor (InputEvent) -> Void
+    /// The focus was taken from the input: the user closed the keyboard, or clicked elsewhere in the page.
+    private let onEnd: @MainActor () -> Void
     private var listeners: [JSClosure] = []
+    /// Don't take the focus yet: the tap being handled can bring up the keyboard only at its `click`.
+    var waitsForClick = false
     /// The value, as last passed on.
     private var mirror = WebTextInput.resting
     private var shownArea: Rect?
@@ -27,14 +31,15 @@ final class WebTextInput {
     private var copying: String?
     private static let resting = " "
 
-    init(canvas: JSObject, send: @escaping @MainActor (InputEvent) -> Void) {
+    init(canvas: JSObject, send: @escaping @MainActor (InputEvent) -> Void, onEnd: @escaping @MainActor () -> Void) {
         self.canvas = canvas
         self.send = send
+        self.onEnd = onEnd
         let document = JSObject.global.document
         element = document.createElement("input").object!
         for (name, value) in [
             ("type", "text"), ("autocomplete", "off"), ("autocorrect", "off"), ("autocapitalize", "off"),
-            ("spellcheck", "false"), ("enterkeyhint", "done"), ("aria-hidden", "true"), ("tabindex", "-1"),
+            ("spellcheck", "false"), ("enterkeyhint", "enter"), ("aria-hidden", "true"), ("tabindex", "-1"),
         ] {
             _ = element.setAttribute!(name, value)
         }
@@ -55,6 +60,11 @@ final class WebTextInput {
         listen("compositionend") { [unowned self] _ in
             passOnChanges()
             rest()
+        }
+        listen("blur") { [unowned self] _ in
+            // Not when `sync` did it. When the whole window loses the focus, the input is still
+            // the page's focused element, and gets it back with the window.
+            if shownArea != nil, !isFocused { onEnd() }
         }
         listen("copy") { [unowned self] e in
             guard let copying else { return }
@@ -86,8 +96,8 @@ final class WebTextInput {
     /// called after every event as well as every frame.
     func sync(area: Rect?) {
         guard let area else {
-            if isFocused { _ = element.blur!() }
             shownArea = nil
+            if isFocused { _ = element.blur!() }
             return
         }
         if area != shownArea {
@@ -102,7 +112,7 @@ final class WebTextInput {
             style.width = .string("\(max(1, area.width * ratio))px")
             style.height = .string("\(max(1, area.height * ratio))px")
         }
-        if !isFocused {
+        if !isFocused, !waitsForClick {
             rest()
             let options = JSObject.global.Object.function!.new()
             options["preventScroll"] = .boolean(false)  // let the browser bring it into view

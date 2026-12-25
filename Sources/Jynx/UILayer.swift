@@ -97,6 +97,10 @@ public final class UILayer: Layer, PassDrawing {
         return Rect(x: g.rect.x + f.x * s, y: g.rect.y + f.y * s, width: f.width * s, height: f.height * s)
     }
 
+    public func endTextInput() {
+        if root.textInputFrame != nil { root.focus(nil) }
+    }
+
     /// Looked up in the app, for calls that don't come with one (the stack's calls do).
     private var geometry: LayerGeometry {
         context.geometry(of: self)

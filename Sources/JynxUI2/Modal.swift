@@ -63,4 +63,5 @@ final class ModalLayoutLayer: Layer {
     func hitTest(x: Double, y: Double, in geometry: LayerGeometry) -> Bool { layer.hitTest(x: x, y: y, in: geometry) }
     var drawing: DrawStrategy { layer.drawing }
     func textInputArea(in geometry: LayerGeometry) -> Rect? { layer.textInputArea(in: geometry) }
+    func endTextInput() { layer.endTextInput() }
 }

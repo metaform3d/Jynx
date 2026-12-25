@@ -401,7 +401,23 @@ UI2CalendarDemo at 1100 x 560, where it has to shrink; release build, processor 
 | A goal's name changes | 16.6 ms | 9.7 ms |
 | A day is marked, which redraws all 365: they read one dictionary | 31 ms | 15 ms |
 
+## Step 13: fingers
+
+*2026-12-25*
+
+From trying UIDemo on an iPhone:
+
+- **A finger that moves up or down scrolls.** `TouchScrolling` does this for a whole live UI, by making the
+  same `.scroll` events that a wheel does, so `ScrollLayer` and custom layers needn't know. The control
+  under the finger is pressed at first; when scrolling starts, its press is cancelled.
+- **A control that needs the drag says so,** with `usesDrags`: sliders, text fields, and a list's grips.
+- **On a phone, no text field starts with the keyboard,** whatever `.startsFocused()` says, since the on-screen
+  keyboard only comes up for a tap. Closing it, or leaving the page, takes the
+  keyboard from the field.
+
 ## Open
+
+- On a phone, text fields have no copy and paste menu, and no handles on the selection.
 
 - Working out where layers are in every frame, though they only move with a layout: now the
   largest cost of drawing many (1.1 of 3.6 ms in the calendar).

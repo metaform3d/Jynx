@@ -112,7 +112,11 @@ final class WebLoop<A: App> {
         // Touches are the app's: otherwise the browser takes a moving finger for panning or
         // zooming the page, and cancels the app's drag (a slider stops after the first move).
         canvas.style.object!.touchAction = .string("none")
-        textInput = WebTextInput(canvas: canvas) { [unowned self] in send($0) }
+        textInput = WebTextInput(canvas: canvas, send: { [unowned self] in send($0) }, onEnd: { [unowned self] in
+            root.endTextInput()
+            syncTextInput()
+        })
+        OnScreenKeyboard.isLikely = JSObject.global.matchMedia!("(hover: none) and (pointer: coarse)").matches.boolean ?? false
         Clipboard.writer = { [unowned self] in textInput?.copy($0) }
         // A press on the canvas would take the page's focus from the text input (closing the
         // on-screen keyboard), as the default action of the mouse event that follows it.
@@ -121,22 +125,39 @@ final class WebLoop<A: App> {
         }
         // iOS shows the keyboard only for a focus made while handling these.
         listen(canvas, "touchend") { [self] _ in syncTextInput() }
-        listen(canvas, "click") { [self] _ in syncTextInput() }
+        listen(canvas, "click") { [self] _ in
+            textInput?.waitsForClick = false
+            syncTextInput()
+        }
+        // Only the first finger is the pointer. Others would make it jump between them.
         listen(canvas, "pointerdown") { [self] e in
+            guard e.isPrimary.boolean != false else { return }
             _ = canvas.setPointerCapture!(e.pointerId)  // keep getting moves and the release outside the canvas
+            // When the page opens, or is returned to from another tab, iOS gives it the focus only
+            // during the first tap: after `touchend`, but before `click`. Focusing the text input
+            // before that doesn't bring up the keyboard, and it can't be focused again for `click`.
+            textInput?.waitsForClick = OnScreenKeyboard.isLikely && JSObject.global.document.hasFocus().boolean == false
             send(.pointerDown(pointer(e, button: e.button.number)))
         }
-        listen(canvas, "pointerup") { [self] e in send(.pointerUp(pointer(e, button: e.button.number))) }
+        listen(canvas, "pointerup") { [self] e in
+            guard e.isPrimary.boolean != false else { return }
+            send(.pointerUp(pointer(e, button: e.button.number)))
+        }
         // The browser or system took the pointer (rare with touch-action: none): end the press
         // where the pointer last was, so nothing stays pressed.
-        listen(canvas, "pointercancel") { [self] _ in
-            if let last = lastPointer { send(.pointerUp(PointerEvent(x: last.x, y: last.y, button: .primary))) }
+        listen(canvas, "pointercancel") { [self] e in
+            guard e.isPrimary.boolean != false, var last = lastPointer else { return }
+            last.button = .primary
+            send(.pointerUp(last))
         }
         listen(canvas, "pointermove") { [self] e in
+            guard e.isPrimary.boolean != false else { return }
             let pressed = Int(e.buttons.number ?? 0) & 1 != 0
             send(.pointerMove(pointer(e, button: pressed ? 0 : nil)))
         }
-        listen(canvas, "pointerleave") { [self] _ in send(.pointerExit) }
+        listen(canvas, "pointerleave") { [self] e in
+            if e.isPrimary.boolean != false { send(.pointerExit) }
+        }
         listen(canvas, "wheel", passive: false) { [self] e in
             _ = e.preventDefault()
             let ratio = JSObject.global.devicePixelRatio.number ?? 1
@@ -185,11 +206,17 @@ final class WebLoop<A: App> {
             guard let text = e.clipboardData.object?.getData?("text/plain").string, !text.isEmpty else { return }
             if send(.edit(.paste(text))) { _ = e.preventDefault() }  // or it would go into the text input too
         }
-        listen(JSObject.global, "blur") { [self] _ in send(.focusLost) }
+        listen(JSObject.global, "blur") { [self] _ in
+            leavePage()
+            send(.focusLost)
+        }
         listen(JSObject.global, "focus") { [self] _ in send(.focusGained) }
         // The page may be closed or discarded after either of these, without another chance to save.
         listen(JSObject.global, "pagehide") { _ in SavedState.saveAll() }
-        listen(JSObject.global.document.object!, "visibilitychange") { _ in SavedState.saveAll() }
+        listen(JSObject.global.document.object!, "visibilitychange") { [self] _ in
+            SavedState.saveAll()
+            if JSObject.global.document.hidden.boolean == true { leavePage() }
+        }
 
         let resized = JSClosure { [self] _ in
             MainActor.assumeIsolated {
@@ -224,6 +251,14 @@ final class WebLoop<A: App> {
         case "c", "KeyC": return .copy
         default: return nil
         }
+    }
+
+    /// On a phone, whoever is typing stops when the user goes to another tab or app. Focusing the
+    /// text input again on return wouldn't bring the keyboard back, and then nor would a tap.
+    private func leavePage() {
+        guard OnScreenKeyboard.isLikely else { return }
+        root.endTextInput()
+        syncTextInput()
     }
 
     /// The text input follows where the app takes text, if anywhere.
@@ -265,7 +300,8 @@ final class WebLoop<A: App> {
         case 2: mapped = .secondary
         case let other?: mapped = .other(other)
         }
-        let event = PointerEvent(x: (e.offsetX.number ?? 0) * ratio, y: (e.offsetY.number ?? 0) * ratio, button: mapped)
+        let event = PointerEvent(x: (e.offsetX.number ?? 0) * ratio, y: (e.offsetY.number ?? 0) * ratio, button: mapped,
+                                 isTouch: e.pointerType.string == "touch")
         lastPointer = event
         return event
     }

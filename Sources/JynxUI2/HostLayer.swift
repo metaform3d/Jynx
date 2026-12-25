@@ -8,6 +8,7 @@ import Observation
 ///   the layer. A press that began while it was enabled can finish.
 /// - If it is hidden or its model becomes a different object during a press, the press is
 ///   cancelled: the layer gets `pointerExit`, and no release.
+/// - If a finger starts to scroll what the element is in, its press is cancelled the same way.
 /// - It gets keyboard events only while it has the keyboard, from the UI's `KeyboardFocus`.
 @Observable @MainActor
 final class HostLayer: Layer {
@@ -58,6 +59,16 @@ final class HostLayer: Layer {
             break
         }
         return layer.handle(event, in: geometry)
+    }
+
+    /// Whether the layer does something with the drag of a press it has now.
+    var isUsingDrag: Bool { !pressed.isEmpty && layer.usesDrags }
+
+    /// Cancels the press the layer has, if any: a finger is scrolling instead.
+    func cancelPress() {
+        guard !pressed.isEmpty else { return }
+        pressed = []
+        _ = layer.handle(.pointerExit, in: geometry)
     }
 
     func hitTest(x: Double, y: Double, in geometry: LayerGeometry) -> Bool {

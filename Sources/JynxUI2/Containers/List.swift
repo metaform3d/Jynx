@@ -80,6 +80,8 @@ final class ListLayer<List: ListModel>: PlaceableLayer, CachedDrawing {
         }
     }
 
+    var usesDrags: Bool { dragged != nil }
+
     func handle(_ event: InputEvent) -> Bool {
         switch event {
         case .pointerDown(let p) where p.button == .primary:

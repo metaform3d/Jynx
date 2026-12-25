@@ -127,13 +127,13 @@ enum PlatformRunner {
         case SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP:
             let pointer = PointerEvent(
                 x: Double(event.button.x) * scale, y: Double(event.button.y) * scale,
-                button: pointerButton(Int(event.button.button)))
+                button: pointerButton(Int(event.button.button)), isTouch: event.button.which == touchMouse)
             send(event.type == SDL_EVENT_MOUSE_BUTTON_DOWN.rawValue ? .pointerDown(pointer) : .pointerUp(pointer))
         case SDL_EVENT_MOUSE_MOTION:
             let pressed = event.motion.state & 1 != 0  // SDL_BUTTON_LMASK
             send(.pointerMove(PointerEvent(
                 x: Double(event.motion.x) * scale, y: Double(event.motion.y) * scale,
-                button: pressed ? .primary : .none)))
+                button: pressed ? .primary : .none, isTouch: event.motion.which == touchMouse)))
         case SDL_EVENT_KEY_DOWN:
             send(.keyDown(key(scancode: event.key.scancode.rawValue)))
             if let command = editCommand(event.key) { send(.edit(command)) }
@@ -144,6 +144,9 @@ enum PlatformRunner {
         }
         return true
     }
+
+    /// SDL_TOUCH_MOUSEID: a finger, which SDL also reports as a mouse.
+    private static let touchMouse = ~SDL_MouseID(0)
 
     /// Ctrl with X, C or V: the key that types the letter, wherever the keyboard layout has it.
     private static func editCommand(_ event: SDL_KeyboardEvent) -> EditCommand? {

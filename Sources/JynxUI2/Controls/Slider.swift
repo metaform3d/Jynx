@@ -22,6 +22,7 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, C
     }
 
     public var acceptsFocus: Bool { true }
+    public var usesDrags: Bool { true }
     public var states: [StyleTag] { isPressed ? [.pressed] : isHovered ? [.hovered] : [] }
     private var radius: Double { context.layoutStyle()[SliderStyle.self].knobDiameter / 2 }
 
