@@ -10,6 +10,7 @@ final class FocusLayer: PlaceableLayer {
     var log: [String] = []
     var drawing: DrawStrategy { .nothing }
     var timesTaken = 0
+    var usesDrags = false
     func tookKeyboard() { timesTaken += 1 }
     func handle(_ event: InputEvent) -> Bool {
         switch event {
@@ -17,6 +18,7 @@ final class FocusLayer: PlaceableLayer {
         case .focusLost: log.append("lost")
         case .keyDown(.space): log.append("space"); return true
         case .pointerDown: return true
+        case .pointerExit: log.append("exit")
         default: break
         }
         return false
@@ -121,6 +123,16 @@ final class FocusLayer: PlaceableLayer {
         focus.layoutChanged()
         #expect(current == nil)
         #expect(layers[3].log == ["gained", "lost"])
+    }
+
+    @Test func escapeCancelsADrag() {
+        let geometry = LayerGeometry(rect: Rect(x: 0, y: 0, width: 20, height: 20))
+        _ = hosts[0].handle(.pointerDown(PointerEvent(x: 5, y: 5, button: .primary)), in: geometry)
+        #expect(!focus.handle(.keyDown(.escape)))  // a press that isn't for dragging
+        layers[0].usesDrags = true
+        #expect(focus.handle(.keyDown(.escape)))
+        #expect(layers[0].log == ["exit"])
+        #expect(!focus.handle(.keyDown(.escape)))  // only once: the next is for a modal, say
     }
 
     @Test func leavingTheWindowTellsTheControl() {

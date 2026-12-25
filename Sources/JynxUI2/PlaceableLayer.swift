@@ -24,6 +24,9 @@ public protocol PlaceableLayer: Layer {
     /// a finger that moves up or down scrolls what the layer is in, and the press is cancelled:
     /// the layer gets `pointerExit`, and no release. The default is false.
     var usesDrags: Bool { get }
+    /// A layer that draws over the elements inside this one's, which are over this one. It is placed
+    /// like it, and gets no input. Asked for once. The default is nil.
+    var overlay: OverlayLayer? { get }
     /// The states it is in now, such as `.pressed`, in the order they apply. The elements inside
     /// it get them too. The default is none. (`.disabled` is added by the layout.)
     var states: [StyleTag] { get }
@@ -37,7 +40,25 @@ extension PlaceableLayer {
     public func tookKeyboard() {}
     public func handle(_ key: Key, fromChild index: Int) -> Bool { false }
     public var usesDrags: Bool { false }
+    public var overlay: OverlayLayer? { nil }
     public var states: [StyleTag] { [] }
     public func states(ofChild index: Int) -> [StyleTag] { [] }
     public func placed(size: Size, children: [Rect]) {}
+}
+
+/// What a `PlaceableLayer` draws over the elements inside its own.
+@MainActor
+public final class OverlayLayer: Layer, CachedDrawing {
+    public let cache = DrawCache()
+    /// The layer it belongs to.
+    weak var owner: (any PlaceableLayer)?
+    private let content: @MainActor (SharedDrawContext) -> Void
+
+    public init(_ draw: @escaping @MainActor (SharedDrawContext) -> Void) { content = draw }
+
+    /// All of the owner's area, in the same coordinates.
+    public var placement: LayerPlacement { LayerPlacement(scale: owner?.placement.scale ?? 1) }
+    public var zIndex: Double { 1 }
+    public func hitTest(x: Double, y: Double) -> Bool { false }
+    public func draw(_ target: SharedDrawContext) { content(target) }
 }

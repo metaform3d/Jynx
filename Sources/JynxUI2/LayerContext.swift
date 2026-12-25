@@ -19,6 +19,10 @@ public struct LayerContext<Model: AnyObject & Observable> {
     let sheet: @MainActor () -> StyleSheet
     /// The element's style without its states, as of the last layout. For sizes.
     public let layoutStyle: @MainActor () -> Style
+    /// What it is scrolled by, if anything.
+    let scroll: ScrollState?
+    /// Where the last layout put it, in the same coordinates as `scroll.area`.
+    let place: @MainActor () -> Rect
     /// The states of the elements around it.
     let outerStates: @MainActor () -> [StyleTag]
 

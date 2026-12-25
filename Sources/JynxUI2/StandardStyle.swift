@@ -89,10 +89,18 @@ public struct ListStyle: StyleValues {
     public var deleteWidth = 26.0
     public var mark: Color
     public var pressedMark: Color
+    /// Shows where a dragged row goes.
+    public var dropLine: Outline
+    /// Over the row being dragged.
+    public var draggedRow: Color
+    public var draggedRadius: Double
 
     public init(_ theme: Theme) {
         mark = theme.mutedText
         pressedMark = theme.accent
+        dropLine = Outline(theme.accent, width: 3)
+        draggedRow = theme.accent.opacity(0.15)
+        draggedRadius = theme.cornerRadius
     }
 }
 

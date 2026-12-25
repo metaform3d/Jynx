@@ -94,17 +94,26 @@ final class ListOwner {
     let rows = [Rect(x: 0, y: 0, width: 50, height: 20), Rect(x: 0, y: 25, width: 50, height: 60),
                 Rect(x: 0, y: 90, width: 50, height: 20)]
 
-    @Test func passesARowAtItsMiddle() {
-        #expect(ListDrag.target(from: 0, y: 54, rows: rows) == 0)
-        #expect(ListDrag.target(from: 0, y: 56, rows: rows) == 1)
-        #expect(ListDrag.target(from: 0, y: 500, rows: rows) == 2)
-        #expect(ListDrag.target(from: 2, y: 54, rows: rows) == 1)
-        #expect(ListDrag.target(from: 2, y: -5, rows: rows) == 0)
+    @Test func theGapChangesAtTheMiddleOfARow() {
+        let gaps = [-5.0, 9, 11, 54, 56, 99, 101, 500].map { ListDrag.gap(at: $0, rows: rows) }
+        #expect(gaps == [0, 0, 1, 1, 2, 2, 3, 3])
+        #expect((0...3).map { ListDrag.y(ofGap: $0, rows: rows) } == [0, 22.5, 87.5, 110])
+        #expect(ListDrag.gap(at: 5, rows: []) == 0)
     }
 
-    @Test func staysPutAfterPassingATallerRow() {
-        // The first row, dragged past the tall one with the pointer at 56: now the second.
-        let after = [Rect(x: 0, y: 0, width: 50, height: 60), Rect(x: 0, y: 65, width: 50, height: 20), rows[2]]
-        #expect(ListDrag.target(from: 1, y: 56, rows: after) == 1)
+    @Test func theGapsBesideARowLeaveItThere() {
+        #expect((0...3).map { ListDrag.target(from: 1, gap: $0) } == [0, nil, nil, 2])
+        #expect((0...3).map { ListDrag.target(from: 0, gap: $0) } == [nil, nil, 1, 2])
+    }
+
+    @Test func scrollsOnlyTowardTheEdgeItIsNear() {
+        func speed(_ y: Double, from start: Double) -> Double { ListDrag.speed(at: y, from: start, area: 100..<400) }
+        #expect(speed(250, from: 200) == 0)
+        #expect(speed(380, from: 200) == ListDrag.topSpeed / 2)
+        #expect(speed(420, from: 200) == ListDrag.topSpeed)  // a little outside
+        #expect(speed(120, from: 200) == -ListDrag.topSpeed / 2)
+        #expect(speed(380, from: 385) == 0)  // picked up there, and moving away
+        #expect(speed(390, from: 385) > 0)
+        #expect(ListDrag.speed(at: 5, from: 0, area: 0..<0) == 0)
     }
 }

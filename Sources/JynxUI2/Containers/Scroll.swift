@@ -7,6 +7,17 @@ import Observation
 final class ScrollState {
     /// Points of the content above the top edge.
     var offset = 0.0
+    /// What shows the content, where the last layout put it, and how far it can scroll.
+    @ObservationIgnored var area = Rect.zero
+    @ObservationIgnored var maxOffset = 0.0
+
+    /// Returns false if it is at the end already.
+    func scroll(by distance: Double) -> Bool {
+        let new = min(max(0, offset + distance), maxOffset)
+        guard new != offset else { return false }
+        offset = new
+        return true
+    }
 }
 
 /// Shows part of its content, which has its full height, moved up by `offset`. It can shrink

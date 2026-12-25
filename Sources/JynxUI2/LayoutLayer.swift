@@ -17,7 +17,7 @@ final class LayoutLayer: Layer {
         touch.cancelPress = { for host in focus.findControls() { host.cancelPress() } }
     }
 
-    var acceptsFocus: Bool { focus.hasControls }
+    var acceptsFocus: Bool { focus.hasControls || touch.isDragUsed() }  // during a drag, for Escape
 
     func handle(_ event: InputEvent, in geometry: LayerGeometry) -> Bool {
         switch event {

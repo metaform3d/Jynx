@@ -19,7 +19,7 @@ public protocol ListModel: AnyObject, Observable {
     var behaviors: ListBehaviors { get }
     /// For `.delete`: the user asked to delete `item`.
     func delete(_ item: Item)
-    /// For `.move`: the user dragged `item` to where it should be at `index` in the new order.
+    /// For `.move`: the user dropped `item` where it should be at `index` in the new order.
     func move(_ item: Item, to index: Int)
 }
 

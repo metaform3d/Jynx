@@ -10,10 +10,6 @@ Move an entry to **Resolved** (with the decision and commit) once it's settled.
 
 *Raised 2026-12-25, from the first manual tests.*
 
-**Dragging list rows:** it's hard to see what is happening, and the list doesn't scroll when the drag
-reaches its edge. Proposed: show an insertion line, scroll near the edges, and move the row only
-on release.
-
 **Editing text on an iPhone:** a long press doesn't offer copy and paste, and a selection has no
 handles, because Safari sees only the canvas. Proposed: try a real text field placed over the
 drawn one, on its own first.
@@ -22,6 +18,19 @@ drawn one, on its own first.
 
 **Accepted:** in Firefox, the bottom of UI2CalendarDemo jitters by a pixel while the window's height is
 being dragged. Chrome is smooth with the same code.
+
+### A workaround for SDL's early mouse release on GNOME
+
+*Raised 2026-12-25, from dragging a list row out of the window.*
+
+On GNOME with Wayland, SDL (3.4.2, and its main branch on that date) reports a held mouse button as released
+when the pointer reaches the edge of the window: [SDL issue 16592](https://github.com/libsdl-org/SDL/issues/16592).
+Browsers aren't affected.
+
+**Today:** `WaylandMouse` listens to the Wayland pointer itself, with a little C in `CJynxWayland`, and holds
+back a release that isn't real. While the pointer is over the title bar, there are no moves.
+
+**To decide:** remove both when SDL is fixed and Ubuntu has that version.
 
 ### UI trees are built once, but look like SwiftUI
 

@@ -14,6 +14,7 @@ struct KeyUse {
 ///   another control takes it away from a control that isn't for text.
 /// - A key that the control has no use for goes to the elements around it, innermost first. If
 ///   that removes the control (Delete, in a list), the one like it in the next row takes over.
+/// - Escape cancels a drag, if there is one.
 /// - `.startsFocused()` says what has it at first. Without that, nothing does.
 @Observable @MainActor
 final class KeyboardFocus {
@@ -39,6 +40,13 @@ final class KeyboardFocus {
     /// Whether there is anything to give the keyboard to, now or later: before the first
     /// layout nothing is shown, but the UI should already have the app's keyboard.
     var hasControls: Bool { findControls().contains(where: \.layer.acceptsFocus) }
+
+    /// Cancels the drag of a control that uses one. Returns false if there is none.
+    func cancelDrag() -> Bool {
+        let dragged = findControls().filter(\.isUsingDrag)
+        for host in dragged { host.cancelPress() }
+        return !dragged.isEmpty
+    }
 
     /// After each layout: takes the keyboard from a control that is now hidden, and gives it to
     /// the one that starts with it.
@@ -101,6 +109,7 @@ final class KeyboardFocus {
             _ = current?.sendKeyboard(event)
             updateRing()
             return true
+        case .keyDown(.escape) where cancelDrag(): return true
         case .keyDown(.shiftLeft), .keyDown(.shiftRight): isShiftDown = true
         case .keyUp(.shiftLeft), .keyUp(.shiftRight): isShiftDown = false
         default: break

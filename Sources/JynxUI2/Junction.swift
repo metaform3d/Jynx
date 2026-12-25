@@ -10,6 +10,10 @@ struct Surroundings {
     let sheet: @MainActor () -> StyleSheet
     let focus: KeyboardFocus
     var startsFocused = false
+    /// The nearest thing around the element that scrolls it.
+    var scroll: ScrollState?
+    /// Where the element was put.
+    var place: @MainActor () -> Rect = { .zero }
     /// The states of the layers around the element.
     var states: @MainActor () -> [StyleTag] = { [] }
 }
@@ -92,7 +96,7 @@ final class Junction {
         if let make = element.makeLayer {
             makeLayer = { [currentStyle] around in
                 make(LayerContext(app: around.app, findModel: model, isEnabled: around.isEnabled, sheet: around.sheet,
-                                  layoutStyle: { currentStyle.value }, outerStates: around.states))
+                                  layoutStyle: { currentStyle.value }, scroll: around.scroll, place: around.place, outerStates: around.states))
             }
         } else if let scroll {
             makeLayer = { around in ScrollLayer(scroll, sheet: around.sheet) }
@@ -258,12 +262,14 @@ final class Junction {
         var around = outer
         around.startsFocused = outer.startsFocused || startsFocused
         if let readEnabled { around.isEnabled = { outer.isEnabled() && readEnabled() } }
+        around.place = { [weak self] in self?.rect ?? .zero }
         if let makeLayer {
             let layer = makeLayer(around)
             around.states = { outer.states() + layer.states }
             host = HostLayer(layer, modelID: modelID, isEnabled: around.isEnabled,
                              focus: around.focus, startsFocused: around.startsFocused)
         }
+        if let scroll { around.scroll = scroll }
         let inside = children.enumerated().flatMap { index, child in
             var around = around
             if let layer = host?.layer {
@@ -273,7 +279,9 @@ final class Junction {
         }
         let made: [any Layer]
         if let host, readRows != nil || scroll != nil || !inside.isEmpty {
-            let group = GroupLayer(context: around.app, root: host, sublayers: inside)
+            let overlay = host.layer.overlay
+            overlay?.owner = host.layer
+            let group = GroupLayer(context: around.app, root: host, sublayers: inside + (overlay.map { [$0] } ?? []))
             group.clipsToRect = scroll != nil
             self.group = group
             made = [group]
@@ -297,6 +305,10 @@ final class Junction {
         var origin = origin
         let isShown = isShown && self.isShown
         host?.show(isShown)
+        if let scroll {
+            scroll.area = rect
+            scroll.maxOffset = max(0, (children.first?.rect.height ?? 0) - rect.height)
+        }
         if isShown, let layer = host?.layer {
             layer.placement = LayerPlacement(
                 size: .fixed(width: rect.width * scale, height: rect.height * scale),

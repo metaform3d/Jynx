@@ -4,7 +4,7 @@ Checks still to be done by hand, because the automated tests can't tell how some
 need a real phone, clipboard or window. Each is one action in one configuration. Delete a line
 when it passes. When it fails, say what happened under it. Add a line when a change needs one.
 
-## iPhone, Safari
+## iPhone/Safari
 
 Upload with `Scripts/vercel-make <demo>`. Each upload replaces the last.
 
@@ -19,7 +19,8 @@ Upload with `Scripts/vercel-make <demo>`. Each upload replaces the last.
 - [ ] Flick the list, then touch it while it moves: it stops, and nothing is ticked
 - [ ] Scroll the list with a finger that starts on a checkbox: the task isn't ticked
 - [ ] Scroll the list with a finger that starts on an X: the task isn't deleted
-- [ ] Drag a row by its grip: the row moves and the list doesn't scroll
+- [ ] Drag a row by its grip and let go: a line shows where it will go, and it goes there
+- [ ] With more tasks than fit, drag a row to the bottom edge and hold: the list scrolls at a good speed
 - [ ] Drag the zoom slider: it follows the finger
 - [ ] Look closely at small text: it is sharp
 - [ ] Reload the page: the tasks are kept

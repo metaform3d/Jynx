@@ -429,6 +429,21 @@ From trying UIDemo on an iPhone:
 - **Shrinking to fit is exact.** It was to the nearest 0.002, which made the bottom of a UI move in steps
   while its window was resized.
 
+## Step 16: dragging list rows
+
+*2026-12-25*
+
+- **Nothing moves until the row is let go.** A line shows where it would go, and the row is tinted. Before,
+  rows changed places under the pointer, which was hard to follow. `ListModel.move` is now called once
+  per drag. No line means that letting go changes nothing.
+- **Escape cancels, and so does letting go well to the side** (40 points). Above or below doesn't: it is
+  easy to go too far while scrolling, even out of the window. Escape works for any control with `usesDrags`: its press is cancelled, as when a finger starts to scroll.
+- **Near the edge or beyond it the list scrolls,** faster nearer to it, but only when dragging toward that edge, so a
+  row there can be picked up.
+- **The row goes to the last place that shows,** when the pointer is beyond the edge.
+- **A layer can draw over the elements inside it,** with an `overlay`. The line needs it, as a list's own
+  layer is behind its rows. `ListLook.drawDrag` sets how it looks.
+
 ## Open
 
 - On a phone, text fields have no copy and paste menu, and no handles on the selection.

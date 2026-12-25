@@ -46,4 +46,17 @@ extension BooleanLook {
 public protocol ListLook {
     func drawGrip(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
     func drawDelete(_ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
+    /// While a row is dragged, over the rows: marks it, and where it goes if it is let go now. `y` is
+    /// between two rows, or nil if it stays where it is. The default tints the row and draws a line.
+    func drawDrag(_ state: ControlState, of row: Rect, to y: Double?, in bounds: Rect, on canvas: SharedCanvas)
+}
+
+extension ListLook {
+    public func drawDrag(_ state: ControlState, of row: Rect, to y: Double?, in bounds: Rect, on canvas: SharedCanvas) {
+        let style = state.style[ListStyle.self], line = style.dropLine
+        canvas.fillRoundedRect(x: row.x, y: row.y, width: row.width, height: row.height, radius: style.draggedRadius, color: style.draggedRow)
+        guard let y else { return }
+        let top = min(max(y - line.width / 2, bounds.y), bounds.maxY - line.width)
+        canvas.fillRoundedRect(x: bounds.x, y: top, width: bounds.width, height: line.width, radius: line.width / 2, color: line.color)
+    }
 }
