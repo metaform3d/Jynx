@@ -26,6 +26,7 @@ enum PlatformRunner {
             return
         }
         defer { SDL_DestroyWindow(window) }
+        WaylandMouse.watch(window)
         // Debug builds: window sizes for previewing mobile layouts, in the desktop's tray.
         let devMenu = DevMenu.isWanted ? DevMenu(window: window, title: config.title) : nil
 
@@ -125,12 +126,14 @@ enum PlatformRunner {
                 x: Double(event.wheel.mouse_x) * scale, y: Double(event.wheel.mouse_y) * scale,
                 dx: Double(event.wheel.x * flip) * step, dy: Double(-event.wheel.y * flip) * step)))
         case SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP:
+            guard WaylandMouse.isReal(event.button) else { break }
             let pointer = PointerEvent(
                 x: Double(event.button.x) * scale, y: Double(event.button.y) * scale,
                 button: pointerButton(Int(event.button.button)), isTouch: event.button.which == touchMouse)
             send(event.type == SDL_EVENT_MOUSE_BUTTON_DOWN.rawValue ? .pointerDown(pointer) : .pointerUp(pointer))
         case SDL_EVENT_MOUSE_MOTION:
-            let pressed = event.motion.state & 1 != 0  // SDL_BUTTON_LMASK
+            guard WaylandMouse.isReal(event.motion) else { break }
+            let pressed = event.motion.state & 1 != 0 || WaylandMouse.isPrimaryHeld  // SDL_BUTTON_LMASK
             send(.pointerMove(PointerEvent(
                 x: Double(event.motion.x) * scale, y: Double(event.motion.y) * scale,
                 button: pressed ? .primary : .none, isTouch: event.motion.which == touchMouse)))

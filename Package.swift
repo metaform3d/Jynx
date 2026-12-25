@@ -37,6 +37,9 @@ let package = Package(
         .systemLibrary(name: "CWGPU", path: "Sources/CWGPU"),
         .systemLibrary(name: "CSDL3", path: "Sources/CSDL3"),  // apt: libsdl3-dev
 
+        // Watches the mouse on Wayland, for a bug in SDL. (libsdl3-dev brings libwayland-dev.)
+        .target(name: "CJynxWayland", linkerSettings: [.linkedLibrary("wayland-client", .when(platforms: [.linux]))]),
+
         // WebGPU-shaped GPU API. Backend picked at compile time:
         // wgpu-native on Linux, the browser's WebGPU on WASI.
         .target(
@@ -90,6 +93,7 @@ let package = Package(
                 "JynxUI",
                 "JynxAudio",
                 .target(name: "CSDL3", condition: linuxOnly),
+                .target(name: "CJynxWayland", condition: linuxOnly),
                 .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: wasiOnly),
                 .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: wasiOnly),
             ]
