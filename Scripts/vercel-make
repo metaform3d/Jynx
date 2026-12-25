@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Builds a product for the browser, then uploads it to Vercel (see vercel-send).
+# Usage: Scripts/vercel-make <Product>
+set -euo pipefail
+PRODUCT="${1:?usage: vercel-make <Product>}"
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
+unset JYNX_PACKAGE_DIR  # only Jynx's own examples go to this project
+"$SCRIPTS/build-web.sh" "$PRODUCT"
+exec "$SCRIPTS/vercel-send" "$PRODUCT"
