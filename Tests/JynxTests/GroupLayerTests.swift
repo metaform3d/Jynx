@@ -114,7 +114,6 @@ import Testing
         let inner = GroupLayer(frames: FrameScheduler(policy: .onDemand), context: nil, root: innerRoot, sublayers: [dot])
         group.add(inner)
         #expect(router.geometry(of: dot)?.rect == Rect(x: 570, y: 370, width: 10, height: 10))
-        #expect(group.holds(dot) && !group.holds(router.base!))
     }
 
     @Test func sublayersCanBePlacedOnSiblingsAndTheRoot() {

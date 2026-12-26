@@ -4,7 +4,8 @@ import Observation
 /// What an element's layer is made with: the app, access to the model, and how it should look.
 @MainActor
 public struct LayerContext<Model: AnyObject & Observable> {
-    public let app: AppContext
+    public var app: AppContext { findApp() }
+    let findApp: @MainActor () -> AppContext
     let findModel: @MainActor () -> Model
     /// The element's model now. It can become a different object while the layer lives, so
     /// read it here when needed, or use `value` and `binding`; don't keep it.

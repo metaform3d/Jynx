@@ -66,8 +66,3 @@ year after 31 December. The plan:
 - **No test target:** Habit is small enough to test by using it. Assertions check what it assumes.
 - Habit uses Jynx from the folder beside it, so it needs the `ui-node-redesign` branch checked out there until that
   is merged.
-
-## Afterwards
-
-The old JynxUI is then used only by AppViewDemo, AudioDemo and SpriteDemo. Once those are moved, and `Theme`,
-`Binding`, `Size` and the like are taken out of it, it can go.

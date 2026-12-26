@@ -1,7 +1,6 @@
 import Jynx2D
 import JynxCore
 import JynxGPU
-import JynxUI
 
 /// One of nine points on a rectangle: (top, middle, bottom) x (left, center, right).
 public enum NinePoint: Sendable, CaseIterable {

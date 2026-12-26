@@ -490,6 +490,12 @@ docs/design-issues.md.
 - **`takesKeyboardWhenClicked`** is what text fields and apps have in common. An app keeps the keyboard when a
   button outside it is clicked.
 - **Tab leaves an embedded UI** after its last control, where a UI filling the window starts again at its first.
+- **The old JynxUI, its `UILayer` and its tests are gone.** `Theme`, `Binding`, `EdgeInsets`, `Alignment` and `Axis` are now here, and
+  `ModalResult` is in Jynx, beside the modal layers.
+- **Controls have tests of their own,** for what the old tests checked: values set by the pointer and the keys, and
+  selecting, cutting and pasting text. For those, a `LayerContext` finds its app only when asked.
+- Not brought over, as nothing uses them: radio buttons, shapes and images as elements, spans in grids, Home and
+  End in a choice, and sticking with an arrangement until there is room to spare.
 
 ## Open
 
@@ -502,4 +508,3 @@ docs/design-issues.md.
 - The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.
 - `.tag` after a list goes on a box around it, so a tag for the gap between rows has to be in `.list(row, \.tasks, .rows)`.
 - Behaviors that differ by item (one that can't be deleted), and selecting rows.
-- `Theme`, `Binding`, `EdgeInsets`, `Alignment` and `Axis` still come from JynxUI, until it goes.

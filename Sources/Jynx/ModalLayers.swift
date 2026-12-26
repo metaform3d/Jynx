@@ -1,7 +1,6 @@
 import Jynx2D
 import JynxCore
 import JynxGPU
-import JynxUI
 
 /// How a modal layer is shown (`AppContext.showModalLayer`).
 public struct ModalOptions: OptionSet, Sendable {
@@ -84,10 +83,8 @@ extension AppContext {
     /// or get input until `showModalLayer(name)`. Registering another layer under the same name
     /// replaces it.
     ///
-    /// The layer is made once and kept, so its UI shows whatever it was built with: closures
-    /// (`Label { model.title }`) follow state, but the tree's structure doesn't change. For a
-    /// modal whose content depends on state at the moment it's shown, register a factory with
-    /// `addModalLayer(_:make:)` instead.
+    /// The layer is made once and kept. For a modal that depends on state at the moment it's
+    /// shown, register a factory with `addModalLayer(_:make:)` instead.
     ///
     /// A modal layer, while shown, is above every other layer (whatever their `zIndex`) and
     /// gets all the input: nothing below it can be clicked or typed into until it's dismissed.
@@ -106,7 +103,7 @@ extension AppContext {
     /// built from state: set the state, then show the modal, and the new layer is built from it.
     ///
     ///     context.addModalLayer("month") {
-    ///         UILayer(context: context, opaque: false) { MonthView(model.selectedMonth) }
+    ///         MonthLayer(context, model.selectedMonth)
     ///     }
     ///     ...
     ///     model.selectedMonth = 3
@@ -127,7 +124,7 @@ extension AppContext {
     }
 
     /// Shows the modal layer registered as `name` on top of everything, until it's dismissed
-    /// with `dismissModalLayer` (or a `DismissButton` or Escape in a `UILayer`). Then
+    /// with `dismissModalLayer`. Then
     /// `completion` gets the result. Showing a modal that's already shown does nothing. A modal
     /// registered with a factory gets a new layer from it now.
     ///

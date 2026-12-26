@@ -1,9 +1,8 @@
 import Jynx2D
 import JynxCore
 import JynxGPU
-import JynxUI
 
-/// Something that draws over an app and takes part in its input: a UI (`UILayer`), a HUD,
+/// Something that draws over an app and takes part in its input: a UI, a HUD,
 /// a debug overlay. Add one with `AppContext.addLayer(_:)`; the app then routes input to it,
 /// updates it and draws it, with no relaying code in the app.
 ///
@@ -96,8 +95,6 @@ public final class EmptyLayer: Layer {
 protocol LayerContainer: Layer {
     /// Where `layer`, one of this container's (at any depth), is, given the container's geometry.
     func geometry(of layer: any Layer, in geometry: LayerGeometry) -> LayerGeometry?
-    /// Whether `layer` is in the container (at any depth).
-    func holds(_ layer: any Layer) -> Bool
 }
 
 /// A stack of layers and the routing of input among them, as described on `Layer`: a bottom

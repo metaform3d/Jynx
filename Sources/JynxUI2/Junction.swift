@@ -95,7 +95,7 @@ final class Junction {
         }
         if let make = element.makeLayer {
             makeLayer = { [currentStyle] around in
-                make(LayerContext(app: around.app, findModel: model, isEnabled: around.isEnabled, sheet: around.sheet,
+                make(LayerContext(findApp: { [app = around.app] in app }, findModel: model, isEnabled: around.isEnabled, sheet: around.sheet,
                                   layoutStyle: { currentStyle.value }, scroll: around.scroll, place: around.place, outerStates: around.states))
             }
         } else if let scroll {

@@ -80,9 +80,6 @@ let package = Package(
             ]
         ),
 
-        // Retained UI: a node tree with layout, controls, focus and @Observable-driven updates.
-        .target(name: "JynxUI", dependencies: ["JynxCore", "JynxGPU", "Jynx2D"]),
-
         // App/game entry points and the platform run loops (SDL3 native, requestAnimationFrame web).
         .target(
             name: "Jynx",
@@ -90,7 +87,6 @@ let package = Package(
                 "JynxCore",
                 "JynxGPU",
                 "Jynx2D",
-                "JynxUI",
                 "JynxAudio",
                 .target(name: "CSDL3", condition: linuxOnly),
                 .target(name: "CJynxWayland", condition: linuxOnly),
@@ -99,7 +95,7 @@ let package = Package(
             ]
         ),
 
-        // Experiment: a simpler UI system meant to replace JynxUI. See its DESIGN.md.
+        // UI: layouts of controls and text, driven by @Observable models. See its DESIGN.md.
         .target(name: "JynxUI2", dependencies: ["Jynx"], exclude: ["DESIGN.md"]),
         .executableTarget(name: "UI2Demo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UI2Demo"),
         .executableTarget(name: "UI2ListDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UI2ListDemo"),
@@ -121,7 +117,6 @@ let package = Package(
         .executableTarget(name: "AppViewDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/AppViewDemo", plugins: ["JynxShaders"]),
         .executableTarget(name: "SpriteDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/SpriteDemo", exclude: ["Assets"]),
         .testTarget(name: "Jynx2DTests", dependencies: ["Jynx2D"]),
-        .testTarget(name: "JynxUITests", dependencies: ["JynxUI"]),
         .executableTarget(name: "AudioDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/AudioDemo", exclude: ["Assets"]),
         .testTarget(name: "JynxAudioTests", dependencies: ["JynxAudio"], exclude: ["Fixtures"]),
         .testTarget(name: "JynxTests", dependencies: ["Jynx"]),

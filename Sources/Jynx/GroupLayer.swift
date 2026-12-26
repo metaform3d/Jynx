@@ -135,8 +135,4 @@ extension GroupLayer: LayerContainer {
     func geometry(of layer: any Layer, in geometry: LayerGeometry) -> LayerGeometry? {
         placed(geometry).geometry(of: layer)
     }
-
-    func holds(_ layer: any Layer) -> Bool {
-        stack.all.contains { $0 === layer || ($0 as? LayerContainer)?.holds(layer) == true }
-    }
 }

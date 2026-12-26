@@ -1,7 +1,6 @@
 @_exported import JynxCore
 @_exported import JynxGPU
 @_exported import Jynx2D
-@_exported import JynxUI
 @_exported import JynxAudio
 
 /// What an app gets from whatever runs it (the window, or an `AppView` in another app's UI):
@@ -92,7 +91,7 @@ public final class AppContext {
 /// on resize, and while an animation token from `frames.beginAnimation()` is held.
 /// Each frame runs `update` and then `draw`.
 ///
-/// Layers added with `context.addLayer` (a `UILayer`, for example) get input, updates and
+/// Layers added with `context.addLayer` (a UI, for example) get input, updates and
 /// drawing automatically: the app doesn't pass anything on.
 ///
 /// `App` adds the initializer the window uses. Conform to `AppContent` alone for something
