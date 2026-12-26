@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 
 /// What the parts of the layouts are.
 extension StyleTag {

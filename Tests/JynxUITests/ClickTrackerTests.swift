@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 import Testing
 
 @Suite struct ClickTrackerTests {

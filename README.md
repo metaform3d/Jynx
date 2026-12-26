@@ -9,16 +9,16 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 |---|---|
 | `Sources/JynxCore` | Platform-free basics: `FrameScheduler`, input events, `AppConfig`, number formatting (`formatted(decimals:)`, `percent()`, `counted(_:)`). No Foundation. Re-exports the C library for `sin`, `cos`..., and CommonCore: vectors (`Vec2`/`Vec3`/`Vec4`), `Mat3`/`Mat4`/`Quat`, `Color`/`ColorF`, `JSON` (Codable), `Random`, `AnimationCurve` easing. |
 | `Sources/JynxGPU` | WebGPU-shaped GPU API, held to what WebGL2 can do. `Native/` = wgpu-native; `Web/` = WebGPU or WebGL2, picked at startup. |
-| `Sources/JynxUI` | Retained UI: `Node` tree, stacks, `Grid`, controls, `ForEach`, `ScrollView`, focus, `UIRoot`. Driven by `@Observable` models. |
+| `Sources/JynxUI` | User interfaces, on top of `Jynx`: `Layout`, `UIElement`, controls, lists, style sheets, dialogs. Driven by `@Observable` models. |
 | `Sources/Jynx2D` | Immediate-mode 2D: `Canvas` (shapes, paths, images, sprites, text), `Sprite`, `Image` (PNG/JPEG decoding), `Font`, `Path`, `Transform2D`. |
 | `Sources/JynxAudio` | Sound: `Audio` (output), `Sound` (decoded files, samples), `Tone`, `SoundPlayer`, `AudioGroup`, `Envelope` (ADSR). Natively SDL3 audio with a Swift `Mixer`; in the browser, Web Audio nodes. |
 | `Sources/CJynxAudio` | stb_vorbis v1.25 (public domain / MIT): Ogg Vorbis decoding, native builds only. |
 | `Sources/CJynxText` | stb_truetype (public domain) and the built-in font: Noto Sans, subset, SIL OFL 1.1 (`OFL.txt`). |
 | `Sources/CJynxImage` | stb_image v2.34 (public domain / MIT), PNG and JPEG only. |
 | `Plugins/JynxShaders`, `Sources/JynxShaderTool` | Build plugin: each `.wgsl` file becomes `ShaderSource.<name>`, with GLSL for WebGL2 made by naga. |
-| `Sources/Jynx` | `App` protocol, layers and input routing (`Layer`, `UILayer`, `AppView`), and the run loops: `Platform/SDLRunner.swift` (native), `Platform/WebRunner.swift` (browser), `Platform/SDLMainExecutor.swift` (main-actor tasks natively). |
+| `Sources/Jynx` | `App` protocol, layers and input routing (`Layer`, `AppView`), and the run loops: `Platform/SDLRunner.swift` (native), `Platform/WebRunner.swift` (browser), `Platform/SDLMainExecutor.swift` (main-actor tasks natively). |
 | `Sources/CWGPU`, `Sources/CSDL3` | C module maps for wgpu-native and SDL3. |
-| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (JynxUI2: a to-do list), `AppViewDemo` (apps embedded in an adaptive UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`), `AudioDemo` (music and effects from `Assets/`, groups, a keyboard synth with an ADSR envelope). |
+| `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (a to-do list), `ControlsDemo`, `ListDemo`, `CalendarDemo` (smaller UIs), `AppViewDemo` (apps embedded in an adaptive UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`), `AudioDemo` (music and effects from `Assets/`, groups, a keyboard synth with an ADSR envelope). |
 | `Tests/` | Unit tests (`swift test`). |
 | `Web/index.html` | Page template for browser builds. |
 | `Scripts/` | Build, run and serve scripts. |
@@ -240,7 +240,7 @@ struct Settings: Codable { var volume = 0.8; var darkMode = false }
 
 let settings = Persistent("settings", default: Settings())  // keep it: it saves while it lives
 settings.volume = 0.5                                        // members read and write directly
-Slider(value: Binding(settings, \.volume))                   // and bind
+Layout(settings, .slider(\.volume))                          // and it can be a UI's model
 settings.reset()                                             // back to the default
 ```
 
@@ -273,7 +273,8 @@ layers, and they get input, updates and drawing on their own:
 
 ```swift
 init(context: AppContext) {
-    context.addLayer(UILayer(context: context, opaque: false) { hud })  // drawn over the app
+    context.addLayer(MiniMap(world))  // drawn over the app
+    hud.show(in: context)             // so is a UI: a JynxUI `Layout`
 }
 ```
 
@@ -285,9 +286,9 @@ rect, so a child can be stacked below its parent.
 
 Each app routes its input like this:
 
-- **Pointer**: to the top layer whose rect contains the point and that wants it there (`Layer.hitTest`). An overlay
-  `UILayer` (`opaque: false`) only catches the pointer over interactive nodes or nodes with a
-  background, so clicks elsewhere reach the game below. The target gets `pointerEnter` and
+- **Pointer**: to the top layer whose rect contains the point and that wants it there (`Layer.hitTest`). A UI
+  only catches the pointer over its controls and over boxes with a fill, so clicks elsewhere reach
+  the game below. The target gets `pointerEnter` and
   `pointerExit` as the pointer comes and goes, for hover highlights. A press captures the pointer
   for its target until the last button is released, so drags keep going outside it.
 - **Scrolling**: to the top layer under the pointer (as for the pointer) that uses it.
@@ -296,17 +297,17 @@ Each app routes its input like this:
   layer has focus. Layers hear `focusGained` / `focusLost`, also when the window loses focus.
   Forget held keys on `focusLost`.
 - **Cut, copy, paste**: Ctrl (or Cmd) with X, C or V arrives as `.edit(.cut)`, `.edit(.copy)` or
-  `.edit(.paste(text))`, routed like text, after the key's own `keyDown`. `TextField` handles
+  `.edit(.paste(text))`, routed like text, after the key's own `keyDown`. Text fields handle
   them. Anything else with a selection answers cut and copy with `Clipboard.write(text)`
   (browsers allow that only while handling input).
 - **On-screen keyboard**: while the focused layer reports somewhere it takes text
-  (`Layer.textInputArea(in:)`, as a `UILayer` does for a focused `TextField`), a phone or
+  (`Layer.textInputArea(in:)`, as a UI does for a focused text field), a phone or
   tablet browser shows its keyboard. An app that edits text itself sets
   `context.textInputArea` to where the text is while it does.
 
 Positions always arrive in the receiver's own coordinates: pixels from the app's top-left corner
-for the app, the layer's own coordinates for layers (below), points from a node's top-left corner
-for UI nodes.
+for the app, the layer's own coordinates for layers (below), which for a control in a UI are
+points from its top-left corner.
 
 ### Placing layers
 
@@ -336,9 +337,8 @@ the layer's `LayerGeometry` (rect, `transform` from its units to pixels, `pixelR
 A layer whose `clipsToRect` is true has its drawing cut to its rect. In render passes of
 its own that holds whatever scissor rects it sets, but clears still fill the whole frame, so a
 clipped layer shouldn't clear. Layers
-don't clip by default; `UILayer` and `SpriteLayer` do. `context.geometry(of:)` gives any
-layer's geometry, for converting between layers. A `UILayer` lays its nodes out in its rect, in
-points (`UILayer(context:placement:)`).
+don't clip by default; a `SpriteLayer` does. `context.geometry(of:)` gives any
+layer's geometry, for converting between layers.
 
 ### How a layer draws
 
@@ -388,8 +388,8 @@ context.addLayer(panel)
 - **Drawing:** each member is cut to its rect if it asks. `clipsToRect` cuts the whole group to
   the root's rect.
 - **More:** groups nest, `add` and `remove` change the sublayers, and `context.geometry(of:)`
-  finds layers inside groups. A group can be shown as a modal layer, and dismiss buttons in a
-  `UILayer` inside it close it. `SpriteDemo`'s panel is a group.
+  finds layers inside groups. A group can be shown as a modal layer. A UI can be in one, as
+  `layout.layer(in: context)`. `SpriteDemo`'s panel is a group.
 
 A layer that needs its geometry for input should implement `hitTest(x:y:in:)` and
 `handle(_:in:)`. The stack holding it passes the geometry, which `context.geometry(of:)` would
@@ -399,18 +399,14 @@ otherwise have to search for.
 
 A modal layer is registered under a name and stays out of sight until it's shown. While it's up,
 it's above every other layer and takes all the input. Nothing below can be clicked or typed into
-until it's dismissed.
+until it's dismissed. Any `Layer` can be one. This one is a UI:
 
 ```swift
-context.addModalLayer("pause", UILayer(context: context, opaque: false) {
-    VStack(alignment: .center, justify: .center) {
-        VStack {
-            HStack { Label("Paused"); Spacer(); DismissButton(.cancel) }  // an X
-            Slider(value: Binding(settings, \.draftSpeed))
-            HStack { Spacer(); DismissButtons() }                         // X and check mark
-        }.padding(20).frame(width: 360).background(\.surface, cornerRadius: 12)
-    }
-})
+context.addModalLayer("pause", Layout(settings, .vStack([
+    .hStack([.text("Paused"), .hSpacer(), .dismiss(.cancel)]),  // an X
+    .slider(\.draftSpeed),
+    .hStack([.dismiss(.cancel), .dismiss(.ok)]).hAlign(.end),   // X and check mark
+]).padding(20).frame(width: 360).centered()))
 
 context.showModalLayer("pause", [.onDemand, .fade, .blur]) { result in
     if result == .ok { settings.speed = settings.draftSpeed }
@@ -425,11 +421,10 @@ context.showModalLayer("pause", [.onDemand, .fade, .blur]) { result in
   - `.blur` blurs it: it's drawn offscreen, scaled down 8x and back up.
   - Both ease in over 0.15 s.
 - Results: `ModalResult` is `.ok`, `.cancel` or `.custom("name")`.
-  - `DismissButton(.cancel)` (an X) and `DismissButton(.ok)` (a check mark) close the modal
-    they're in. `DismissButtons()` is the pair; use `.okDisabled(when:)` to hold OK back.
-  - In a `UILayer` shown as a modal, an unused Escape cancels.
-  - From anywhere, `context.dismissModalLayer(.cancel)` closes the top modal, and any node can
-    call `dismissModal(.ok)`.
+  - In a UI, `.dismiss(.cancel)` (an X) and `.dismiss(.ok)` (a check mark) close the modal
+    they're in, and `.dismiss("Save", .ok)` has a title. Hold one back with `.enable(\.isValid)`.
+  - In a UI shown as a modal, an unused Escape cancels.
+  - From anywhere, `context.dismissModalLayer(.cancel)` closes the top modal.
   - The completion runs after the modal is gone, so it can show another.
 - Stacking: a modal shown while another is up goes on top of it. Only the top one gets input,
   and they close last-shown first. A press that was in progress when a modal opened finishes
@@ -438,102 +433,147 @@ context.showModalLayer("pause", [.onDemand, .fade, .blur]) { result in
   `removeModalLayer` unregisters one. `SpriteDemo`'s pause menu (Escape) shows them all,
   including a stacked confirmation.
 
-## Apps inside a UI
+## Apps inside an app
 
-`AppView` shows an app in the middle of a node layout. The app can't tell: it gets its own
+`AppView` shows another app as a layer. That app can't tell: it gets its own
 `AppContext` (size, scale, frames), input in its own coordinates, and its own layers.
 
 ```swift
-HStack {
-    Sidebar()
-    AppView(SpinningCube.self, in: context).flex()                 // any `App`
-    AppView(in: context) { Viewer(context: $0, model: model) }     // or made with other arguments
-}
+let cube = AppView(SpinningCube.self, in: context)                       // any `App`
+let viewer = AppView(in: context) { try Viewer(context: $0, model: model) }  // or made with other arguments
+
+context.addLayer(cube)                       // on its own, where its `placement` says
+... .hStack([sidebar, .app(viewer)])         // or in a layout
 ```
 
-- It draws into a texture (`RenderTarget`) the size of the view, which the UI draws like an image.
-  So it clips, scrolls and layers with the rest of the UI.
+- It draws into a texture (`RenderTarget`) the size of the view, which is drawn like an image.
 - It keeps its frame policy. A `.continuous` app keeps the window drawing; an `.onDemand` one is
-  only redrawn when it needs to be. Its frames stop while the view is hidden or out of the tree.
+  only redrawn when it needs to be. While the view isn't drawn, the app's frames stop.
 - It gets the pointer while it is under it (or pressed), and keys once the view is focused (by a
-  click or Tab). Keys it doesn't use (`handle` returns false) go back to the UI: Tab moves on,
-  Escape leaves. An embedded app's own UI hands Tab back to the outer UI after its last control.
+  click or Tab). Keys it doesn't use (`handle` returns false) go back to what it is in: in a layout,
+  Tab moves on and Escape leaves. An embedded app's own UI hands Tab back after its last control.
 - Types that need more than `init(context:)` conform to `AppContent` (the `App` protocol minus its
   initializer) and are made by the closure.
 
-`AppViewDemo` shows a 3D cube, a sketch pad and an app with its own UI layer side by side.
+`AppViewDemo` shows a 3D cube, a sketch pad and an app with its own UI side by side.
 
 ## User interface
 
-`JynxUI` (re-exported by `Jynx`) is a retained node tree. Build it once; bind it to
-`@Observable` models with closures and `Binding`s; it relayouts and redraws itself when they change.
-`UILayer` puts it in an app:
+`JynxUI` is a library of its own: add the product to your target and `import JynxUI`. A UI is a
+`Layout`: a model, and one expression that describes what is shown.
 
 ```swift
-@Observable @MainActor final class Model { var name = ""; var count = 0; var dark = false }
+@Observable @MainActor final class Model {
+    var name = ""
+    var count = 0
+    var clicks: String { "Clicked \(count) times" }
+    var hasName: Bool { !name.isEmpty }
+}
 
 @main struct Demo: App {
+    let context: AppContext
+    let layout: Layout<Model>
+
     init(context: AppContext) {
-        let model = Model()
-        let ui = UILayer(context: context) {
-            VStack(spacing: 12) {
-                Label { "Clicked \(model.count) times" }.font(size: 20)
-                HStack {
-                    TextField(text: Binding(model, \.name), placeholder: "Name").flex()
-                    Button("Click") { model.count += 1 }.disabled { model.name.isEmpty }
-                }
-            }.padding(20)
-        }
-        ui.theme = { model.dark ? .dark : .light }
-        context.addLayer(ui)
+        self.context = context
+        layout = Layout(Model(), theme: .dark, .vStack(gap: 12, [
+            .text(\.clicks),
+            .hStack([
+                .textField(\.name, placeholder: "Name"),
+                .button("Click") { $0.count += 1 }.enable(\.hasName),
+            ]),
+        ]).padding(20))
+        layout.show(in: context)
     }
+
+    func update(_ time: FrameTime) { layout.arrange(filling: context) }
+    func draw(_ frame: GPUFrame) { frame.renderPass(clear: Theme.dark.background) { _ in } }
 }
 ```
 
-- Units are points: `AppContext.displayScale` (HiDPI, browser zoom) and `UILayer.zoom` turn
-  them into pixels. `ui.autoScale = 0.8` lets a UI that doesn't fit its area shrink, down to
-  80%, until it does; past that it stays at 80% and clips.
-- Layout: `VStack`/`HStack` (spacing, `alignment`, `justify`), `.flex()`, `Spacer`, `.padding`,
-  `.frame(width:height:)`, min/max sizes, `Divider`, `ScrollView` (wheel/touchpad).
-- Grids: `Grid(columns:)` lines children up in columns, filling the cells a row at a time.
-  Forms, settings, legends and keypads are typical uses. A column is `.auto` (as wide as its
-  widest cell), `.fixed(points)` or `.flex(weight)` (a share of what's left). Each can take its
-  own `alignment`; rows default to the height of their tallest cell, or take `rows:` tracks.
-  `.gridSpan(n)` makes a cell take `n` columns, `Node()` leaves a cell empty, and
-  `Grid(equalColumns: 3)` makes a keypad.
+**What updates.** A plain value (`.text("Name")`) never changes. Whatever does change is a key path
+into the model, which has a property for everything the UI needs to know. Only actions are closures, and they
+are given the model. When a value that decides something's size changes (a text, `.show`), the next
+`arrange` lays out what it affects. Other changes only redraw. Calling `arrange` in every
+frame costs nothing if there is no reason for it.
 
-  ```swift
-  Grid(columns: [.auto(alignment: .end), .flex()]) {
-      Label("Name");   TextField(text: Binding(model, \.name))
-      Label("Volume"); Slider(value: Binding(model, \.volume))
-      Button("Save") { model.save() }.gridSpan(2)
-  }
-  ```
-- Controls: `Label` (static or bound text, wrapping), `Button`, `Toggle` (checkbox or switch),
-  `Choice` (one of several options, segmented or radio; bound to an index, a value, or a
-  `CaseIterable` enum), `Slider`, `TextField` (the first click or Tab selects everything,
-  as does a double-click; drag, Shift-click or Shift with arrows/Home/End to select a range;
-  cut, copy and paste; Enter submits), `CanvasView` (custom `Canvas` drawing), `AppView` (another app).
-- Changing content: `ForEach` (keyed by id: rows keep their state), `Dynamic` (rebuilds when
-  what it reads changes), `.hidden(when:)`, `.disabled(when:)`. The builder itself runs once,
-  so a plain `if` inside it is decided at creation.
-- Adapting to the space: `SizeSelector { wideLayout(); narrowLayout() }` shows the first option
-  that fits the space it is given (so it works inside panels and `AppView`s, not only for the
-  window), or picks by breakpoints (`.minWidths([900, 600])`) or a closure (`.custom { size in … }`).
-  Sizes are in points. `hysteresis` (16 points of width by default) stops it flickering at a
-  boundary. Each option is built once and kept, so switching back restores its state; focus in
-  the option being hidden is dropped.
-  Options can't share nodes (a node has one parent), so put a node that must not be duplicated,
-  such as an `AppView` running an app, in a `Slot(node)` in each option: the slot being laid out
-  holds it, so it moves between layouts instead of being rebuilt (see `AppViewDemo`).
-- Colours: `.background(\.surface)` and `.foreground(\.mutedText)` take theme colours, which
-  follow `UILayer.theme` (`.light`, `.dark`, or your own `Theme`).
-- Input: hover, press and click; Tab / Shift-Tab move keyboard focus (scrolling it into
-  view), Escape clears it; Space/Enter activate buttons and toggles; arrows move sliders.
-  Keys and text the focused node doesn't use go to its parents.
-- Write your own controls by subclassing `Node`: override `measureContent`, `layoutChildren`,
-  `draw(in:)`, and either the simple input methods (`pointerDown`, `keyDown`, `textInput`, ...)
-  or `handle(_:)`, which sees every event (enter/exit, all buttons, key releases).
+**Elements**
+
+| | |
+|---|---|
+| Text | `.text("Name")`, `.text(\.status)`: it wraps |
+| Controls | `.button("Save") { $0.save() }`, `.toggle(\.isOn)`, `.toggle(\.isOn, look: .switch)`, `.choice([("Small", 0), ("Large", 1)], selection: \.size)`, `.slider(\.volume, in: 0...1, step: 0.1)`, `.textField(\.name) { $0.submit() }` |
+| Arranging | `.vStack([...])`, `.hStack([...])`, `.grid(columns: 2, [...])`, `.grid(equalColumns: 7, [...])`, `.hSpacer()`, `.vSpacer()`, `.hDivider()`, `.empty` |
+| Parts | `.layout(person, \.leader)`, `.list(row, \.tasks)`, `.firstFitting([wide, narrow])`, `.app(view)` |
+
+**Modifiers**
+
+| | |
+|---|---|
+| Size | `.frame(width: 200)`, `.hStretch()`, `.keepWidth()`, `.padding(8)`, `.scrolling()` |
+| Place | `.hAlign(.end)`, `.vAlign(.center)`, `.centered()` |
+| State | `.show(\.hasTasks)`: otherwise it isn't there. `.enable(\.canSave)`: otherwise it is dimmed and takes no input |
+| Looks | `.tag(.current)`, `.tag(.done, when: \.isDone)` |
+| Keyboard | `.startsFocused()` |
+
+**Units** are points. `arrange(filling:)` uses `AppContext.displayScale` (HiDPI, browser zoom);
+`arrange(in:scale:)` takes a rect and a scale of your own, for a UI in part of the window or
+a zoom. With `shrinkingTo: 0.8`, a UI that doesn't fit is drawn smaller, down to 80%.
+
+**Layouts for a type of model** describe a part once, for any object of that type. Lists use them for
+their rows:
+
+```swift
+@Observable @MainActor final class Item {
+    var title = ""
+    var isDone = false
+}
+
+@Observable @MainActor final class Items: ListModel {
+    var items: [Item] = []
+    var behaviors: ListBehaviors { [.delete, .move] }  // marks and grips beside the rows
+    func delete(_ item: Item) { items.remove(item) }
+    func move(_ item: Item, to index: Int) { items.move(item, to: index) }
+}
+
+let row: UIElement<Item> = .hStack([.toggle(\.isDone), .text(\.title)])
+... .list(row, \.tasks).scrolling()
+```
+
+**Adapting to the space.** `.firstFitting([wide, medium, narrow])` shows the first version that has the width
+it prefers. Each keeps its own state, such as how far it is scrolled.
+
+**Looks** come from a style sheet. A layout says what things are, with tags, and the sheet says how
+those look:
+
+```swift
+extension StyleTag {
+    static let page = StyleTag("page"), title = StyleTag("title")
+}
+
+var sheet = StyleSheet(.light)  // a `Theme`: .light, .dark or your own
+sheet.add(.page) { $0.padding = EdgeInsets(all: 20); $0.gap.height = 12 }
+sheet.add(.title) { $0.text.size = 24 }
+sheet.add(.button) { $0.cornerRadius = 12 }  // the controls' own tags can be changed too
+sheet.addForTouch(.title) { $0.text.size = 28 }  // on phones and tablets
+
+Layout(model, style: sheet, .vStack(.page, [.text("Tasks", .title), .button("Cancel", .secondary) { _ in }]))
+```
+
+`style:` and `theme:` also take a key path, for one that changes: `theme: \.theme`.
+
+**Input.** Tab and Shift-Tab move the keyboard from control to control, scrolling to show them.
+Space and Enter press buttons and toggles, and arrows move sliders and choices. The click that gives a text
+field the keyboard selects everything, as does a double-click; drag, or hold Shift, to
+select a range. A finger scrolls what it is moved on.
+
+**Your own controls.** To draw a button, toggle or list your own way, conform to `ButtonFace`,
+`BooleanLook` or `ListLook`. For anything else, write a `PlaceableLayer` and make an element with it:
+`UIElement(Box(width: ..., height: ...)) { context in MyLayer(context) }`. Add a static function in an extension of
+`UIElement`, and it is used like the built-in ones.
+
+`UIDemo` has most of this. `ControlsDemo` is a short one with layouts in layouts, `ListDemo` has lists,
+`CalendarDemo` has hand-drawn buttons and dialogs. [DESIGN.md](Sources/JynxUI/DESIGN.md) says how it works and why.
 
 ## Native
 
@@ -598,7 +638,7 @@ into the input, including words the keyboard composes and corrects, reaches the 
 events and Backspace presses. This works the same with a physical keyboard, so desktop IMEs and
 pasting into a text field work too.
 
-On a phone or tablet, JynxUI2's text fields go further: a layer can describe its text fields
+On a phone or tablet, JynxUI's text fields go further: a layer can describe its text fields
 (`Layer.textFields(in:)`), and the browser gets a transparent `<input>` over each, which does the editing.
 So long presses, the copy and paste menu and the selection handles work as in any page.
 

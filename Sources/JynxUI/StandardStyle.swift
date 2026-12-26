@@ -1,6 +1,6 @@
 import Jynx
 
-// The tags that JynxUI2 uses itself, and what they look like in every sheet until more is
+// The tags that JynxUI uses itself, and what they look like in every sheet until more is
 // added to them.
 
 /// Kinds of control. An element has its kind before its other tags.

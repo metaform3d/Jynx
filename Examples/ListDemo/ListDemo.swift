@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 import Observation
 
 @Observable @MainActor
@@ -79,8 +79,8 @@ extension StyleSheet {
 
 /// An editable list: the model says how it can be edited, and makes the changes.
 @main
-struct UI2ListDemo: App {
-    static let config = AppConfig(title: "JynxUI2 list", width: 420, height: 340, frames: .onDemand)
+struct ListDemo: App {
+    static let config = AppConfig(title: "List", width: 420, height: 340, frames: .onDemand)
 
     let context: AppContext
     let layout: Layout<TodoModel>

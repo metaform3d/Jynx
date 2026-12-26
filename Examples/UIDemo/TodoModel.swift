@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 import Observation
 
 @Observable
@@ -39,7 +39,7 @@ struct SavedTodos: Codable {
     /// The first run's list.
     static var starter: SavedTodos {
         SavedTodos(tasks: [
-            TodoItem("Write the JynxUI node tree", done: true),
+            TodoItem("Write the JynxUI layouts", done: true),
             TodoItem("Type a task in the field above"),
             TodoItem("Drag a task by its grip"),
             TodoItem("A long task title wraps onto more than one line when the window is too narrow to fit it"),

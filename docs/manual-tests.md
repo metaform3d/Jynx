@@ -15,7 +15,7 @@ Upload with `Scripts/vercel-make <demo>`. Each upload replaces the last.
 - [ ] Take one of the keyboard's suggestions: the word appears once
 - [ ] Look at the checkboxes, switches and buttons: they are large enough to tap, and everything fits
 
-### UI2CalendarDemo
+### CalendarDemo
 
 - [ ] Tap a month: its dialog opens with days large enough to tap
 
@@ -28,3 +28,12 @@ Serve with `Scripts/run-web.sh <demo>`.
 - [ ] Type an emoji from the system's emoji picker (often Ctrl+. or Super+.): it appears once in the field
 	- couldn't figure out how
 - [ ] Drag a row well to the side of the list and let go: the line disappears, and the row stays where it was
+
+## Target: Linux
+
+Start with `Scripts/run-native.sh <demo>`.
+
+### AppViewDemo
+
+- [ ] Click the cube, then press Tab until the keyboard has gone through the counter's buttons: it goes on to the sidebar
+- [ ] Drag the window from wide to narrow: the cube goes on turning, and the counter keeps its count

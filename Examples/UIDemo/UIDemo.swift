@@ -1,7 +1,7 @@
 import Jynx
-import JynxUI2
+import JynxUI
 
-/// JynxUI2 tour: a to-do list with a text field, buttons, checkboxes, switches, a slider, a
+/// JynxUI tour: a to-do list with a text field, buttons, checkboxes, switches, a slider, a
 /// scrolling list that can be edited, custom drawing, and light and dark themes. The layout is
 /// one expression; what it shows and does is in the model (TodoModel.swift), and what it looks
 /// like is in the style sheet (Style.swift). Frames are drawn

@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 
 /// A day of the year as a round button, in the colour of its mark.
 struct DayFace: ButtonFace {

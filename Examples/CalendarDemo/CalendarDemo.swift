@@ -1,12 +1,12 @@
 import Jynx
-import JynxUI2
+import JynxUI
 
 /// A year to mark days in: a grid that changes with the width, modal dialogs, and buttons
 /// drawn by hand. Everything shrinks a little before it is cut off. Tab, Space, Enter and
 /// Escape work everywhere.
 @main
-struct UI2CalendarDemo: App {
-    static let config = AppConfig(title: "JynxUI2 calendar", width: 1100, height: 560, frames: .onDemand)
+struct CalendarDemo: App {
+    static let config = AppConfig(title: "Calendar", width: 1100, height: 560, frames: .onDemand)
 
     let context: AppContext
     let layout: Layout<Year>

@@ -185,60 +185,60 @@
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Jynx}",
-            "name": "Debug UI2Demo",
-            "target": "UI2Demo",
+            "name": "Debug ControlsDemo",
+            "target": "ControlsDemo",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug UI2Demo"
+            "preLaunchTask": "swift: Build Debug ControlsDemo"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Jynx}",
-            "name": "Release UI2Demo",
-            "target": "UI2Demo",
+            "name": "Release ControlsDemo",
+            "target": "ControlsDemo",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release UI2Demo"
+            "preLaunchTask": "swift: Build Release ControlsDemo"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Jynx}",
-            "name": "Debug UI2ListDemo",
-            "target": "UI2ListDemo",
+            "name": "Debug ListDemo",
+            "target": "ListDemo",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug UI2ListDemo"
+            "preLaunchTask": "swift: Build Debug ListDemo"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Jynx}",
-            "name": "Release UI2ListDemo",
-            "target": "UI2ListDemo",
+            "name": "Release ListDemo",
+            "target": "ListDemo",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release UI2ListDemo"
+            "preLaunchTask": "swift: Build Release ListDemo"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Jynx}",
-            "name": "Debug UI2CalendarDemo",
-            "target": "UI2CalendarDemo",
+            "name": "Debug CalendarDemo",
+            "target": "CalendarDemo",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug UI2CalendarDemo"
+            "preLaunchTask": "swift: Build Debug CalendarDemo"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Jynx}",
-            "name": "Release UI2CalendarDemo",
-            "target": "UI2CalendarDemo",
+            "name": "Release CalendarDemo",
+            "target": "CalendarDemo",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release UI2CalendarDemo"
+            "preLaunchTask": "swift: Build Release CalendarDemo"
         }
     ]
 }

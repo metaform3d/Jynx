@@ -7,7 +7,7 @@ import Jynx
 ///         static let dialog = StyleTag("dialog")
 ///     }
 ///
-/// JynxUI2 has tags of its own for controls and their states. Every `StyleSheet` has a look for
+/// JynxUI has tags of its own for controls and their states. Every `StyleSheet` has a look for
 /// them, to be changed by adding to it.
 public struct StyleTag: Hashable, Sendable {
     public let name: String
@@ -44,7 +44,7 @@ public struct StyleSheet: Sendable {
     public var isForTouch: Bool?
     private var changes: [StyleTag: [(change: Change, onlyForTouch: Bool)]] = [:]
 
-    /// A sheet with the theme's text, and only the tags that JynxUI2 uses itself.
+    /// A sheet with the theme's text, and only the tags that JynxUI uses itself.
     public init(_ theme: Theme = .light) {
         self.theme = theme
         text = TextStyle(theme)
@@ -63,7 +63,7 @@ public struct StyleSheet: Sendable {
     ///     sheet.addForTouch(.day) { $0.minSize = Size(width: 40, height: 40) }
     ///
     /// It takes its place among the tag's other changes, so add it after those it should win from.
-    /// JynxUI2's own controls have theirs from the start. See `isForTouch`.
+    /// JynxUI's own controls have theirs from the start. See `isForTouch`.
     public mutating func addForTouch(_ tag: StyleTag, _ change: @escaping Change) {
         changes[tag, default: []].append((change, true))
     }

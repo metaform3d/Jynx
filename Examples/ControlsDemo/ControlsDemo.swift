@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 import Observation
 
 @Observable @MainActor
@@ -90,8 +90,8 @@ extension StyleSheet {
 /// The counter is a layout for its own type of model, used for two of them: the second is only
 /// there once there is a previous counter. Laid out again when the window's size, the text, or the note's presence changes.
 @main
-struct UI2Demo: App {
-    static let config = AppConfig(title: "JynxUI2", width: 420, height: 300, frames: .onDemand)
+struct ControlsDemo: App {
+    static let config = AppConfig(title: "Controls", width: 420, height: 300, frames: .onDemand)
 
     let context: AppContext
     let layout: Layout<DemoModel>

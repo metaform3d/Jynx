@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 import Observation
 
 /// What the demo plays and the synth's settings.

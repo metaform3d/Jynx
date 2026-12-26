@@ -10,6 +10,7 @@ let package = Package(
     name: "Jynx",
     products: [
         .library(name: "Jynx", targets: ["Jynx"]),
+        .library(name: "JynxUI", targets: ["JynxUI"]),
         .plugin(name: "JynxShaders", targets: ["JynxShaders"]),
         .executable(name: "HelloTriangle", targets: ["HelloTriangle"]),
         .executable(name: "SpinningCube", targets: ["SpinningCube"]),
@@ -19,10 +20,9 @@ let package = Package(
         .executable(name: "AppViewDemo", targets: ["AppViewDemo"]),
         .executable(name: "SpriteDemo", targets: ["SpriteDemo"]),
         .executable(name: "AudioDemo", targets: ["AudioDemo"]),
-        .library(name: "JynxUI2", targets: ["JynxUI2"]),
-        .executable(name: "UI2Demo", targets: ["UI2Demo"]),
-        .executable(name: "UI2ListDemo", targets: ["UI2ListDemo"]),
-        .executable(name: "UI2CalendarDemo", targets: ["UI2CalendarDemo"]),
+        .executable(name: "ControlsDemo", targets: ["ControlsDemo"]),
+        .executable(name: "ListDemo", targets: ["ListDemo"]),
+        .executable(name: "CalendarDemo", targets: ["CalendarDemo"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftwasm/JavaScriptKit", exact: "0.65.0"),
@@ -96,11 +96,11 @@ let package = Package(
         ),
 
         // UI: layouts of controls and text, driven by @Observable models. See its DESIGN.md.
-        .target(name: "JynxUI2", dependencies: ["Jynx"], exclude: ["DESIGN.md"]),
-        .executableTarget(name: "UI2Demo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UI2Demo"),
-        .executableTarget(name: "UI2ListDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UI2ListDemo"),
-        .executableTarget(name: "UI2CalendarDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UI2CalendarDemo"),
-        .testTarget(name: "JynxUI2Tests", dependencies: ["Jynx", "JynxUI2"]),
+        .target(name: "JynxUI", dependencies: ["Jynx"], exclude: ["DESIGN.md"]),
+        .executableTarget(name: "ControlsDemo", dependencies: ["Jynx", "JynxUI"], path: "Examples/ControlsDemo"),
+        .executableTarget(name: "ListDemo", dependencies: ["Jynx", "JynxUI"], path: "Examples/ListDemo"),
+        .executableTarget(name: "CalendarDemo", dependencies: ["Jynx", "JynxUI"], path: "Examples/CalendarDemo"),
+        .testTarget(name: "JynxUITests", dependencies: ["Jynx", "JynxUI"]),
 
         // .wgsl files -> ShaderSource with WGSL + GLSL (via naga) for WebGL2. Runs on the build machine.
         .executableTarget(name: "JynxShaderTool"),
@@ -113,11 +113,11 @@ let package = Package(
         .executableTarget(name: "CanvasDemo", dependencies: ["Jynx"], path: "Examples/CanvasDemo", plugins: ["JynxShaders"]),
 
         .testTarget(name: "JynxCoreTests", dependencies: ["JynxCore"]),
-        .executableTarget(name: "UIDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UIDemo"),
-        .executableTarget(name: "AppViewDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/AppViewDemo", plugins: ["JynxShaders"]),
-        .executableTarget(name: "SpriteDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/SpriteDemo", exclude: ["Assets"]),
+        .executableTarget(name: "UIDemo", dependencies: ["Jynx", "JynxUI"], path: "Examples/UIDemo"),
+        .executableTarget(name: "AppViewDemo", dependencies: ["Jynx", "JynxUI"], path: "Examples/AppViewDemo", plugins: ["JynxShaders"]),
+        .executableTarget(name: "SpriteDemo", dependencies: ["Jynx", "JynxUI"], path: "Examples/SpriteDemo", exclude: ["Assets"]),
         .testTarget(name: "Jynx2DTests", dependencies: ["Jynx2D"]),
-        .executableTarget(name: "AudioDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/AudioDemo", exclude: ["Assets"]),
+        .executableTarget(name: "AudioDemo", dependencies: ["Jynx", "JynxUI"], path: "Examples/AudioDemo", exclude: ["Assets"]),
         .testTarget(name: "JynxAudioTests", dependencies: ["JynxAudio"], exclude: ["Fixtures"]),
         .testTarget(name: "JynxTests", dependencies: ["Jynx"]),
     ]

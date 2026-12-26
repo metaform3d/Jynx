@@ -1,5 +1,5 @@
 import Jynx
-@testable import JynxUI2
+@testable import JynxUI
 import Testing
 
 /// Stands in for an app with a UI of its own.

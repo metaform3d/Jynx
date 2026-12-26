@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 import Observation
 
 /// Apps inside a UI. Each panel is an ordinary app (`App` or `AppContent`) shown with `AppView`: it gets its own

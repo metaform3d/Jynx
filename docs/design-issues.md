@@ -6,13 +6,13 @@ Move an entry to **Resolved** (with the decision and commit) once it's settled.
 
 ## Open
 
-### Problems found using the JynxUI2 demos
+### Problems found using the JynxUI demos
 
 *Raised 2026-12-25, from the first manual tests.*
 
 **No solution yet:** UIDemo is unusable in a very short window.
 
-**Accepted:** in Firefox, the bottom of UI2CalendarDemo jitters by a pixel while the window's height is
+**Accepted:** in Firefox, the bottom of CalendarDemo jitters by a pixel while the window's height is
 being dragged. Chrome is smooth with the same code.
 
 ### Styles don't say enough for general rules, such as a minimum size for touch
@@ -24,7 +24,7 @@ general rule, like "anything that can be pressed is at least 44 points", has not
 app's style constants in one place is good, but each app having its own strategy for its UI is not.
 
 **Today:** a tag is only a name, and a `StyleSheet` maps each one to constants. `addForTouch` adds other
-constants for touch. JynxUI2 does this for its own controls, but an app must do it again for each of its
+constants for touch. JynxUI does this for its own controls, but an app must do it again for each of its
 own tags: the calendar has touch sizes for `.day`, `.bar`, `.month` and `.margin`. Forgetting one gives no warning.
 The sheet doesn't know what can be pressed, though the layout does: it is any element whose layer
 takes the pointer.
@@ -42,7 +42,7 @@ takes the pointer.
 They could be combined: 3 for ordinary sizes, with 1 or 2 as a guarantee.
 
 **To decide:** which meanings an element's style should have, and which rules a sheet can make from them.
-`addForTouch` should then go. See steps 13 and 18 in Sources/JynxUI2/DESIGN.md.
+`addForTouch` should then go. See "Style" in Sources/JynxUI/DESIGN.md.
 
 ### A workaround for SDL's early mouse release on GNOME
 

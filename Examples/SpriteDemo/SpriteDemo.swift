@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 import Observation
 
 /// What loads after startup: the sprites, or why they couldn't be made.
