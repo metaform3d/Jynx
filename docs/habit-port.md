@@ -48,10 +48,18 @@ Each is a commit that builds and runs.
 - **A press or hover** darkens by the style sheet's amounts, which are nearly the same.
 - **On a phone, controls are larger,** and text fields are the browser's own while typing.
 
-## To decide
+## Later: midnight
 
-**Midnight.** Habit works out today only when it starts, so one left open doesn't let you mark the new day, and
-   stays in the old year after 31 December. It does this now too. Recommended: now that the move is done, do it next.
+*On hold.* Habit works out today only when it starts. Left open, it doesn't let you mark the new day, and stays in the old
+year after 31 December. The plan:
+
+- **Compare dates, with no timer for midnight,** which sleep or a changed clock would upset: in `update`, and once a
+  minute while nothing happens. Only a different day causes a redraw.
+- **A new day** changes the model's `doyToday` and the statistics. Nothing else.
+- **A new year** loads that year's marks, keeps the goals, and makes the page again, once no dialog is open. `Layout` needs
+  a way to be taken off the screen.
+- **To decide:** arrows beside the year, to finish December in January and to look back. Without them, the old year can't
+  be reached any more, as now.
 
 ## Notes
 
