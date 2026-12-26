@@ -68,7 +68,11 @@ public final class Layout<Model: AnyObject & Observable> {
         context.addLayer(layer(in: context))
     }
 
-    func layer(in context: AppContext) -> LayoutLayer {
+    /// The UI as a layer, to put somewhere else than straight in an app: in a `GroupLayer`, say.
+    /// It covers what it is in, and `arrange` places the UI from the corner of that. Always the same one.
+    public func layer(in context: AppContext) -> any Layer { liveLayer(in: context) }
+
+    func liveLayer(in context: AppContext) -> LayoutLayer {
         if let layer { return layer }
         self.context = context
         focus.drawRing = { [sheet] target in

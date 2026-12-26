@@ -242,3 +242,24 @@ public struct Path: Sendable {
         return result
     }
 }
+
+/// A width and height in points.
+public struct Size: Hashable, Sendable {
+    public var width, height: Double
+    public init(width: Double, height: Double) { self.width = width; self.height = height }
+    public static let zero = Size(width: 0, height: 0)
+
+    public static func + (lhs: Size, rhs: Size) -> Size {
+        .init(width: lhs.width + rhs.width, height: lhs.height + rhs.height)
+    }
+
+    public static func - (lhs: Size, rhs: Size) -> Size {
+        .init(width: lhs.width - rhs.width, height: lhs.height - rhs.height)
+    }
+}
+
+extension Rect {
+    public var size: Size { .init(width: width, height: height) }
+
+    public static let zero = Rect(x: 0, y: 0, width: 0, height: 0)
+}

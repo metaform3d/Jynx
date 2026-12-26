@@ -1,9 +1,14 @@
 import Jynx
+import JynxUI2
 import Observation
 
 /// What the demo plays and the synth's settings.
 @Observable @MainActor
 final class DemoModel {
+    let audio: Audio
+    /// The synth's own group, inside master, to show groups beyond the built-in ones.
+    let synth: AudioGroup
+
     var coin: Sound?
     var music: SoundPlayer?
     var error: String?
@@ -25,6 +30,81 @@ final class DemoModel {
     let snare = Sound.noise(duration: 0.5)
     /// The synth's notes sounding, by key code: each lets go when its key comes up.
     @ObservationIgnored var held: [String: SoundPlayer] = [:]
+
+    init(_ audio: Audio) {
+        self.audio = audio
+        synth = audio.makeGroup("synth")
+    }
+
+    func playOrPause() {
+        guard let music else { return }
+        if music.state == .playing { music.pause() } else { music.play() }
+    }
+
+    func playCoin(rate: Double = 1) {
+        guard let coin else { return }
+        audio.play(coin, pan: effectsPan, rate: rate)
+    }
+
+    func playSnare() {
+        audio.play(snare, volume: 0.5, pan: effectsPan, envelope: Envelope(attack: 0.001, decay: 0.12, sustain: 0, release: 0.05))
+    }
+
+    /// C major, each note held 0.6 s and then released.
+    func playChord() {
+        for semitones in [-9.0, -5, -2] {
+            audio.play(Tone(waveform, note: semitones), for: 0.6, in: synth, volume: 0.25, envelope: envelope)
+        }
+    }
+
+    /// Notes started one after another: each its own short note.
+    func playArpeggio() {
+        for (i, semitones) in [-9.0, -5, -2, 3].enumerated() {
+            Task {
+                try? await Task.sleep(for: .milliseconds(120 * i))
+                audio.play(Tone(waveform, note: semitones), for: 0.1, in: synth, volume: 0.25, envelope: envelope)
+            }
+        }
+    }
+}
+
+/// What the UI shows.
+extension DemoModel {
+    #if os(WASI)
+    static let hint = "Click or press a key first: browsers don't let pages play sound before that."
+    #else
+    static let hint = "Music and effects are loaded from Assets; the synth's notes are made as it plays."
+    #endif
+
+    var status: String { error ?? (audio.isAvailable ? Self.hint : "No sound output found: nothing will play.") }
+    var playing: String { "Playing: \(playingCount.counted("sound"))" }
+    var areEffectsPaused: Bool {
+        get { audio.effects.isPaused }
+        set { audio.effects.isPaused = newValue; synth.isPaused = newValue }
+    }
+
+    var playTitle: String { music?.state == .playing ? "Pause" : "Play" }
+    var speed: Double {
+        get { music?.rate ?? 1 }
+        set { music?.rate = newValue }
+    }
+    var speedText: String { "\(speed.formatted(decimals: 2))x" }
+    var position: Double {
+        get { musicPosition }
+        set { music?.seek(to: newValue) }
+    }
+    var positionText: String { Self.seconds(position) }
+    var panText: String { effectsPan.formatted(decimals: 2) }
+
+    var attackText: String { Self.seconds(attack) }
+    var decayText: String { Self.seconds(decay) }
+    var sustainText: String { sustain.formatted(decimals: 2) }
+    var releaseText: String { Self.seconds(release) }
+    private static func seconds(_ time: Double) -> String { "\(time.formatted(decimals: 2)) s" }
+}
+
+extension AudioGroup {
+    var volumeText: String { volume.percent() }
 }
 
 /// Sound in Jynx: a music loop (Ogg Vorbis) and a coin effect (WAV) loaded as assets, white
@@ -41,15 +121,14 @@ struct AudioDemo: App {
         "KeyY": 8, "KeyH": 9, "KeyU": 10, "KeyJ": 11, "KeyK": 12,
     ]
 
-    let model = DemoModel()
-    let audio: Audio
-    /// The synth's own group, inside master, to show groups beyond the built-in ones.
-    let synth: AudioGroup
+    let context: AppContext
+    let model: DemoModel
+    let layout: Layout<DemoModel>
 
     init(context: AppContext) {
-        audio = context.audio
-        synth = audio.makeGroup("synth")
-        let (model, audio, synth) = (model, audio, synth)
+        self.context = context
+        let model = DemoModel(context.audio)
+        self.model = model
 
         let assets = Assets(context)
         Task {
@@ -61,119 +140,59 @@ struct AudioDemo: App {
             }
         }
 
-        context.addLayer(UILayer(context: context, theme: .dark) {
-            VStack(spacing: 16) {
-                Label("Audio").font(size: 24)
-                Label { model.error ?? (audio.isAvailable ? Self.hint : "No sound output found: nothing will play.") }
-                    .wrap().foreground(\.mutedText)
-                HStack(spacing: 16, alignment: .start) {
-                    Self.card("Groups") {
-                        Grid(columns: [.auto, .flex(), .fixed(40, alignment: .end), .auto]) {
-                            for (title, group) in [("Master", audio.master), ("Music", audio.music),
-                                                   ("Effects", audio.effects), ("Synth", synth)] {
-                                Label(title)
-                                Slider(value: Binding(group, \.volume))
-                                Label { group.volume.percent() }
-                                Toggle("Mute", isOn: Binding(group, \.isMuted))
-                            }
-                        }
-                        Toggle("Pause effects and synth (the music goes on)", isOn: Binding(
-                            get: { audio.effects.isPaused },
-                            set: { audio.effects.isPaused = $0; synth.isPaused = $0 }), style: .switch)
-                        Label { "Playing: \(model.playingCount.counted("sound"))" }.foreground(\.mutedText)
-                    }.flex()
-                    VStack(spacing: 16) {
-                        Self.card("Music (music.ogg, looping)") {
-                            HStack {
-                                Button(title: { model.music?.state == .playing ? "Pause" : "Play" }) {
-                                    guard let music = model.music else { return }
-                                    if music.state == .playing { music.pause() } else { music.play() }
-                                }
-                                Button("Stop (fade 1 s)", style: .secondary) { model.music?.stop(fadeOut: 1) }
-                                Button("Restart", style: .secondary) { model.music?.restart() }
-                            }
-                            Grid(columns: [.auto, .flex(), .fixed(48, alignment: .end)]) {
-                                Label("Speed")
-                                Slider(value: Binding(get: { model.music?.rate ?? 1 }, set: { model.music?.rate = $0 }),
-                                       in: 0.5...2, step: 0.05)
-                                Label { "\((model.music?.rate ?? 1).formatted(decimals: 2))x" }
-                                Label("Position")
-                                Slider(value: Binding(get: { model.musicPosition }, set: { model.music?.seek(to: $0) }),
-                                       in: 0...4)
-                                Label { "\(model.musicPosition.formatted(decimals: 2)) s" }
-                            }
-                        }
-                        Self.card("Effects") {
-                            HStack {
-                                Button("Coin") { Self.coin(model, audio: audio, rate: 1) }
-                                Button("Coin, random pitch", style: .secondary) {
-                                    Self.coin(model, audio: audio, rate: Double.random(in: 0.7...1.6))
-                                }
-                                Button("Snare", style: .secondary) {
-                                    audio.play(model.snare, volume: 0.5, pan: model.effectsPan,
-                                               envelope: Envelope(attack: 0.001, decay: 0.12, sustain: 0, release: 0.05))
-                                }
-                            }
-                            Grid(columns: [.auto, .flex(), .fixed(48, alignment: .end)]) {
-                                Label("Pan")
-                                Slider(value: Binding(model, \.effectsPan), in: -1...1, step: 0.1)
-                                Label { model.effectsPan.formatted(decimals: 2) }
-                            }
-                        }
-                    }.flex()
-                }
-                Self.card("Synth: keys A to K play notes, W E T Y U the sharps. Hold for the sustain; let go for the release.") {
-                    Choice([("Sine", Waveform.sine), ("Triangle", .triangle), ("Square", .square), ("Sawtooth", .sawtooth)],
-                           selection: Binding(model, \.waveform))
-                    Grid(columns: [.auto, .flex(), .fixed(56, alignment: .end)]) {
-                        Label("Attack"); Slider(value: Binding(model, \.attack), in: 0...1, step: 0.01); Label { "\(model.attack.formatted(decimals: 2)) s" }
-                        Label("Decay"); Slider(value: Binding(model, \.decay), in: 0...1, step: 0.01); Label { "\(model.decay.formatted(decimals: 2)) s" }
-                        Label("Sustain"); Slider(value: Binding(model, \.sustain), in: 0...1, step: 0.05); Label { model.sustain.formatted(decimals: 2) }
-                        Label("Release"); Slider(value: Binding(model, \.release), in: 0...2, step: 0.05); Label { "\(model.release.formatted(decimals: 2)) s" }
-                    }
-                    HStack {
-                        Button("Play a chord", style: .secondary) {
-                            // C major, each note held 0.6 s and then released.
-                            for semitones in [-9.0, -5, -2] {
-                                audio.play(Tone(model.waveform, note: semitones), for: 0.6, in: synth, volume: 0.25,
-                                           envelope: model.envelope)
-                            }
-                        }
-                        Button("Arpeggio", style: .secondary) {
-                            // Notes started one after another: each its own short note.
-                            for (i, semitones) in [-9.0, -5, -2, 3].enumerated() {
-                                Task {
-                                    try? await Task.sleep(for: .milliseconds(120 * i))
-                                    audio.play(Tone(model.waveform, note: semitones), for: 0.1, in: synth, volume: 0.25,
-                                               envelope: model.envelope)
-                                }
-                            }
-                        }
-                    }
-                }
-            }.padding(20)
-        })
-    }
-
-    #if os(WASI)
-    static let hint = "Click or press a key first: browsers don't let pages play sound before that."
-    #else
-    static let hint = "Music and effects are loaded from Assets; the synth's notes are made as it plays."
-    #endif
-
-    static func card(_ title: String, @NodeBuilder _ content: () -> [Node]) -> Node {
-        VStack(spacing: 10, children: [Label(title).font(size: 15)] + content())
-            .padding(14).background(\.surface, cornerRadius: 10).border(\.border)
-    }
-
-    static func coin(_ model: DemoModel, audio: Audio, rate: Double) {
-        guard let coin = model.coin else { return }
-        audio.play(coin, pan: model.effectsPan, rate: rate)
+        layout = Layout(model, style: .app(.dark), .vStack(.page, [
+            .text("Audio", .title),
+            .text(\.status, .info),
+            .hStack(.page, alignment: .start, [
+                .card("Groups", [
+                    .grid(columns: 4, .group("Master", \.audio.master) + .group("Music", \.audio.music)
+                          + .group("Effects", \.audio.effects) + .group("Synth", \.synth)).tag(.rows),
+                    .hStack([.toggle(\.areEffectsPaused, look: .switch), .text("Pause effects and synth (the music goes on)")]),
+                    .text(\.playing, .info),
+                ]).hStretch(),
+                .vStack(.page, [
+                    .card("Music (music.ogg, looping)", [
+                        .hStack([
+                            .button(\.playTitle) { $0.playOrPause() },
+                            .button("Stop (fade 1 s)", .secondary) { $0.music?.stop(fadeOut: 1) },
+                            .button("Restart", .secondary) { $0.music?.restart() },
+                        ]),
+                        .grid(columns: 3, .slider("Speed", \.speed, in: 0.5...2, step: 0.05, \.speedText)
+                              + .slider("Position", \.position, in: 0...4, \.positionText)).tag(.rows),
+                    ]),
+                    .card("Effects", [
+                        .hStack([
+                            .button("Coin") { $0.playCoin() },
+                            .button("Coin, random pitch", .secondary) { $0.playCoin(rate: .random(in: 0.7...1.6)) },
+                            .button("Snare", .secondary) { $0.playSnare() },
+                        ]),
+                        .grid(columns: 3, .slider("Pan", \.effectsPan, in: -1...1, step: 0.1, \.panText)).tag(.rows),
+                    ]),
+                ]).hStretch(),
+            ]),
+            .card("Synth: keys A to K play notes, W E T Y U the sharps. Hold for the sustain; let go for the release.", [
+                .choice([("Sine", .sine), ("Triangle", .triangle), ("Square", .square), ("Sawtooth", .sawtooth)], selection: \.waveform),
+                .grid(columns: 3, .slider("Attack", \.attack, in: 0...1, step: 0.01, \.attackText)
+                      + .slider("Decay", \.decay, in: 0...1, step: 0.01, \.decayText)
+                      + .slider("Sustain", \.sustain, in: 0...1, step: 0.05, \.sustainText)
+                      + .slider("Release", \.release, in: 0...2, step: 0.05, \.releaseText)).tag(.rows),
+                .hStack([
+                    .button("Play a chord", .secondary) { $0.playChord() },
+                    .button("Arpeggio", .secondary) { $0.playArpeggio() },
+                ]),
+            ]),
+        ]).tag(.margin))
+        layout.show(in: context)
     }
 
     mutating func update(_ time: FrameTime) {
         model.musicPosition = model.music?.position ?? 0
-        model.playingCount = audio.activePlayers.count
+        model.playingCount = model.audio.activePlayers.count
+        layout.arrange(filling: context)
+    }
+
+    func draw(_ frame: GPUFrame) {
+        frame.renderPass(clear: Theme.dark.background) { _ in }
     }
 
     mutating func handle(_ event: InputEvent) -> Bool {
@@ -181,7 +200,7 @@ struct AudioDemo: App {
         case .keyDown(let key):
             guard let semitones = Self.keys[key.code] else { return false }
             if model.held[key.code] == nil {  // not a repeat of a key already down
-                let note = SoundPlayer(Tone(model.waveform, note: semitones - 9), in: synth, volume: 0.25,
+                let note = SoundPlayer(Tone(model.waveform, note: semitones - 9), in: model.synth, volume: 0.25,
                                        envelope: model.envelope)
                 note.play()
                 model.held[key.code] = note
@@ -199,6 +218,61 @@ struct AudioDemo: App {
         default:
             return false
         }
+    }}
+
+@MainActor
+extension [UIElement<DemoModel>] {
+    /// A row about a group of sounds.
+    static func group(_ title: String, _ group: KeyPath<DemoModel, AudioGroup>) -> Self {
+        [
+            .text(title),
+            .slider(group.appending(path: \.volume)),
+            .text(group.appending(path: \.volumeText)).hAlign(.end).frame(width: 40),
+            .hStack([.toggle(group.appending(path: \.isMuted)), .text("Mute")]),
+        ]
     }
 
+    /// A row with a slider between its name and its value.
+    static func slider(_ title: String, _ value: ReferenceWritableKeyPath<DemoModel, Double>, in range: ClosedRange<Double>,
+                       step: Double? = nil, _ text: KeyPath<DemoModel, String>) -> Self {
+        [.text(title), .slider(value, in: range, step: step), .text(text).hAlign(.end).frame(width: 56)]
+    }
+}
+
+extension UIElement<DemoModel> {
+    static func card(_ title: String, _ content: [UIElement]) -> UIElement {
+        .vStack(.card, [.text(title, .cardTitle)] + content)
+    }
+}
+
+extension StyleTag {
+    static let margin = StyleTag("margin")
+    /// Cards beside or under each other.
+    static let page = StyleTag("page")
+    static let card = StyleTag("card")
+    static let cardTitle = StyleTag("cardTitle")
+    static let title = StyleTag("title")
+    static let info = StyleTag("info")
+    /// Settings under each other, in columns.
+    static let rows = StyleTag("rows")
+}
+
+extension StyleSheet {
+    static func app(_ theme: Theme) -> StyleSheet {
+        var sheet = StyleSheet(theme)
+        sheet.add(.margin) { $0.padding = EdgeInsets(all: 20) }
+        sheet.add(.page) { $0.gap = Size(width: 16, height: 16) }
+        sheet.add(.card) {
+            $0.padding = EdgeInsets(all: 14)
+            $0.gap.height = 10
+            $0.fill = theme.surface
+            $0.outline = Outline(theme.border)
+            $0.cornerRadius = 10
+        }
+        sheet.add(.cardTitle) { $0.text.size = 15 }
+        sheet.add(.title) { $0.text.size = 24 }
+        sheet.add(.info) { $0.text.color = theme.mutedText }
+        sheet.add(.rows) { $0.gap = Size(width: 12, height: 8) }
+        return sheet
+    }
 }

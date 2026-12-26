@@ -474,6 +474,16 @@ An app had to make a sheet for touch and choose it itself, so in the calendar no
 This will do for now, but touch shouldn't be a special case: see "Styles don't say enough for general rules" in
 docs/design-issues.md.
 
+## Step 19: moving everything off JynxUI
+
+*2026-12-26*
+
+- **`Size` is beside `Rect` in Jynx2D, and `ModalResult` in JynxCore,** as Jynx itself needs them.
+- **A layout can be a layer in another one:** `layout.layer(in: context)`, for SpriteDemo's caption, which sits on a panel of
+  sprites in a `GroupLayer`.
+- **SpriteDemo and AudioDemo use JynxUI2.** AudioDemo's actions and texts are now in its model. A row of a grid that
+  occurs several times is a function that takes key paths, joined with `appending(path:)`.
+
 ## Open
 
 - On a phone, a finger that starts on a text field doesn't scroll what the field is in.
@@ -485,4 +495,4 @@ docs/design-issues.md.
 - The ring is always a rounded rectangle, whatever shape a `ButtonFace` draws.
 - `.tag` after a list goes on a box around it, so a tag for the gap between rows has to be in `.list(row, \.tasks, .rows)`.
 - Behaviors that differ by item (one that can't be deleted), and selecting rows.
-- `Theme`, `Binding`, `Size`, `EdgeInsets`, `Alignment` and `Axis` still come from JynxUI.
+- `Theme`, `Binding`, `EdgeInsets`, `Alignment` and `Axis` still come from JynxUI, until it goes.

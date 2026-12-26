@@ -1,4 +1,5 @@
 import Jynx
+import JynxUI2
 import Observation
 
 /// What loads after startup: the sprites, or why they couldn't be made.
@@ -16,6 +17,43 @@ final class Sheets {
 final class PauseSettings {
     var speed = 1.0
     var draftSpeed = 1.0
+    var draftText: String { "\(draftSpeed.formatted(decimals: 2))x" }
+}
+
+extension StyleTag {
+    static let caption = StyleTag("caption")
+    static let captionMargin = StyleTag("captionMargin")
+    static let margin = StyleTag("margin")
+    static let dialog = StyleTag("dialog")
+    static let title = StyleTag("title")
+    static let info = StyleTag("info")
+    /// The buttons at the end of a dialog.
+    static let answers = StyleTag("answers")
+}
+
+extension StyleSheet {
+    static func app(_ theme: Theme) -> StyleSheet {
+        var sheet = StyleSheet(theme)
+        sheet.add(.caption) {
+            $0.padding = EdgeInsets(horizontal: 8, vertical: 4)
+            $0.fill = Color(hex: 0x000000, alpha: 0.55)
+            $0.cornerRadius = 6
+            $0.text.size = 12
+        }
+        sheet.add(.captionMargin) { $0.padding = EdgeInsets(all: 6) }
+        sheet.add(.margin) { $0.padding = EdgeInsets(all: 16) }
+        sheet.add(.dialog) {
+            $0.padding = EdgeInsets(all: 20)
+            $0.gap.height = 16
+            $0.fill = theme.surface
+            $0.outline = Outline(theme.border)
+            $0.cornerRadius = 14
+        }
+        sheet.add(.title) { $0.text.size = 22 }
+        sheet.add(.info) { $0.text.color = theme.mutedText }
+        sheet.add(.answers) { $0.gap.width = 12 }
+        return sheet
+    }
 }
 
 /// What each sprite in the field keeps: its velocity, in field units per second, and how
@@ -44,6 +82,10 @@ struct SpriteDemo: App {
     /// Pinned to the window's right edge; (0, 0) in its middle.
     let field: SpriteLayer<Int, Drift>
     let settings = PauseSettings()
+    /// Over the panel of sprites.
+    let caption: Layout<PauseSettings>
+    /// Over the whole window.
+    let overlay: Layout<PauseSettings>
     var time = 0.0
 
     init(context: AppContext) {
@@ -60,15 +102,12 @@ struct SpriteDemo: App {
         }
         // The panel is a group: the sprite layer sets its place, and a caption strip sits on top of
         // it. Clicks on the strip's empty part go through to the balls under it.
-        let caption = UILayer(context: context, theme: .dark, opaque: false, placement: LayerPlacement(
-            size: LayerSize { p in Size(width: p.width, height: 30) }, pin: .topLeft)) {
-            HStack {
-                Label("Click a ball to flash it").font(size: 12)
-                    .padding(horizontal: 8, vertical: 4).background(Color(hex: 0x000000, alpha: 0.55), cornerRadius: 6)
-                Spacer()
-            }.padding(6)
-        }
-        context.addLayer(GroupLayer(context: context, root: field, sublayers: [caption]))
+        caption = Layout(settings, style: .app(.dark),
+                         .text("Click a ball to flash it", .caption).hAlign(.start).vAlign(.start).tag(.captionMargin))
+        context.addLayer(GroupLayer(context: context, root: field, sublayers: [caption.layer(in: context)]))
+        overlay = Layout(settings, style: .app(.dark),
+                         .button("Pause (Esc)", .secondary) { Self.showPauseMenu(context, settings: $0) }.hAlign(.start).vAlign(.end).tag(.margin))
+        overlay.show(in: context)
         Self.addPauseMenu(context, settings: settings, field: field, sheets: sheets)
 
         let assets = Assets(context)
@@ -86,58 +125,33 @@ struct SpriteDemo: App {
         }
     }
 
-    /// A Pause button over the demo, and the modal layers it opens.
+    /// The modal layers that the Pause button opens.
     static func addPauseMenu(_ context: AppContext, settings: PauseSettings, field: SpriteLayer<Int, Drift>, sheets: Sheets) {
-        context.addLayer(UILayer(context: context, theme: .dark, opaque: false) {
-            VStack(alignment: .start, justify: .end) {
-                Button("Pause (Esc)", style: .secondary) { showPauseMenu(context, settings: settings) }
-            }.padding(16)
-        })
-
         // Transparent outside the panel, so the blurred demo shows around it. Clicks there
         // still don't reach the demo: a modal takes all the input.
-        context.addModalLayer("pause", UILayer(context: context, theme: .dark, opaque: false) {
-            VStack(alignment: .center, justify: .center) {
-                VStack(spacing: 16) {
-                    HStack {
-                        Label("Paused").font(size: 22)
-                        Spacer()
-                        DismissButton(.cancel)
-                    }
-                    Label("The demo stops while this menu is open and carries on where it was. "
-                          + "Escape or the X cancels; the check mark applies the speed.").wrap().foreground(\.mutedText)
-                    Grid(columns: [.auto(alignment: .end), .flex(), .fixed(44, alignment: .end)]) {
-                        Label("Speed")
-                        Slider(value: Binding(settings, \.draftSpeed), in: 0.25...3, step: 0.25)
-                        Label { "\(settings.draftSpeed.formatted(decimals: 2))x" }
-                    }
-                    HStack {
-                        Button("Scatter the balls…", style: .secondary) {
-                            // A second modal stacks on this one; it closes first.
-                            context.showModalLayer("confirm", [.fade]) { result in
-                                if result == .ok, let ball = sheets.ball {
-                                    field.removeAll()
-                                    fill(field, with: ball)
-                                }
-                            }
+        context.addModalLayer("pause", Layout(settings, style: .app(.dark), .vStack(.dialog, [
+            .hStack([.text("Paused", .title), .hSpacer(), .dismiss(.cancel)]),
+            .text("The demo stops while this menu is open and carries on where it was. "
+                  + "Escape or the X cancels; the check mark applies the speed.", .info),
+            .hStack([.text("Speed"), .slider(\.draftSpeed, in: 0.25...3, step: 0.25), .text(\.draftText).hAlign(.end).frame(width: 44)]),
+            .hStack([
+                .button("Scatter the balls…", .secondary) { _ in
+                    // A second modal stacks on this one; it closes first.
+                    context.showModalLayer("confirm", [.fade]) { result in
+                        if result == .ok, let ball = sheets.ball {
+                            field.removeAll()
+                            fill(field, with: ball)
                         }
-                        Spacer()
-                        DismissButtons()
                     }
-                }
-                .padding(20).frame(width: 380).background(\.surface, cornerRadius: 14).border(\.border)
-            }.padding(16)
-        })
+                },
+                .hSpacer(), .hStack(.answers, [.dismiss(.cancel), .dismiss(.ok)]),
+            ]),
+        ]).frame(width: 380).centered().tag(.margin)))
 
-        context.addModalLayer("confirm", UILayer(context: context, theme: .dark, opaque: false) {
-            VStack(alignment: .center, justify: .center) {
-                VStack(spacing: 14) {
-                    Label("Scatter all 400 balls to new places?").wrap()
-                    HStack { Spacer(); DismissButtons() }
-                }
-                .padding(18).frame(width: 300).background(\.surface, cornerRadius: 12).border(\.border)
-            }
-        })
+        context.addModalLayer("confirm", Layout(settings, style: .app(.dark), .vStack(.dialog, [
+            .text("Scatter all 400 balls to new places?"),
+            .hStack(.answers, [.dismiss(.cancel), .dismiss(.ok)]).hAlign(.end),
+        ]).frame(width: 300).centered().tag(.margin)))
     }
 
     static func showPauseMenu(_ context: AppContext, settings: PauseSettings) {
@@ -172,6 +186,12 @@ struct SpriteDemo: App {
     }
 
     mutating func update(_ time: FrameTime) {
+        overlay.arrange(filling: context)
+        if let panel = context.geometry(of: field)?.rect {
+            let scale = context.displayScale
+            caption.arrange(in: Rect(x: 0, y: 0, width: panel.width / scale, height: panel.height / scale), scale: scale)
+        }
+
         self.time = time.elapsed
         let dt = time.delta * settings.speed, size = Self.fieldSize, frame = Int(time.elapsed * 8)
         field.updateAll { id, sprite in

@@ -34,7 +34,7 @@ final class ModalLayoutLayer: Layer {
 
     init<Model>(_ layout: Layout<Model>, in app: AppContext) {
         self.app = app
-        layer = layout.layer(in: app)
+        layer = layout.liveLayer(in: app)
         arrange = { layout.arrange(filling: app) }
         focus = layout.focus
     }

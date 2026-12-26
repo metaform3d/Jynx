@@ -119,10 +119,10 @@ let package = Package(
         .testTarget(name: "JynxCoreTests", dependencies: ["JynxCore"]),
         .executableTarget(name: "UIDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/UIDemo"),
         .executableTarget(name: "AppViewDemo", dependencies: ["Jynx"], path: "Examples/AppViewDemo", plugins: ["JynxShaders"]),
-        .executableTarget(name: "SpriteDemo", dependencies: ["Jynx"], path: "Examples/SpriteDemo", exclude: ["Assets"]),
+        .executableTarget(name: "SpriteDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/SpriteDemo", exclude: ["Assets"]),
         .testTarget(name: "Jynx2DTests", dependencies: ["Jynx2D"]),
         .testTarget(name: "JynxUITests", dependencies: ["JynxUI"]),
-        .executableTarget(name: "AudioDemo", dependencies: ["Jynx"], path: "Examples/AudioDemo", exclude: ["Assets"]),
+        .executableTarget(name: "AudioDemo", dependencies: ["Jynx", "JynxUI2"], path: "Examples/AudioDemo", exclude: ["Assets"]),
         .testTarget(name: "JynxAudioTests", dependencies: ["JynxAudio"], exclude: ["Fixtures"]),
         .testTarget(name: "JynxTests", dependencies: ["Jynx"]),
     ]

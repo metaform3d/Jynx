@@ -1,21 +1,6 @@
 import Jynx2D
 import JynxCore
 
-/// A width and height in points.
-public struct Size: Hashable, Sendable {
-    public var width, height: Double
-    public init(width: Double, height: Double) { self.width = width; self.height = height }
-    public static let zero = Size(width: 0, height: 0)
-
-    public static func + (lhs: Size, rhs: Size) -> Size {
-        .init(width: lhs.width + rhs.width, height: lhs.height + rhs.height)
-    }
-
-    public static func - (lhs: Size, rhs: Size) -> Size {
-        .init(width: lhs.width - rhs.width, height: lhs.height - rhs.height)
-    }
-}
-
 /// Space around a node's content, in points.
 public struct EdgeInsets: Hashable, Sendable {
     public var top, left, bottom, right: Double
@@ -34,10 +19,6 @@ public struct EdgeInsets: Hashable, Sendable {
 }
 
 extension Rect {
-    public var size: Size { .init(width: width, height: height) }
-
-    public static let zero = Rect(x: 0, y: 0, width: 0, height: 0)
-
     public func inset(by e: EdgeInsets) -> Rect {
         Rect(x: x + e.left, y: y + e.top, width: max(0, width - e.horizontal), height: max(0, height - e.vertical))
     }
