@@ -39,7 +39,10 @@ public struct StyleSheet: Sendable {
     public var text: TextStyle
     /// Between the children of any stack or grid, unless a tag on it says otherwise.
     public var gap = Size(width: 8, height: 8)
-    private var changes: [StyleTag: [Change]] = [:]
+    /// Whether changes from `addForTouch` apply. Nil: when the device is mainly used with a finger, as
+    /// a phone or tablet is.
+    public var isForTouch: Bool?
+    private var changes: [StyleTag: [(change: Change, onlyForTouch: Bool)]] = [:]
 
     /// A sheet with the theme's text, and only the tags that JynxUI2 uses itself.
     public init(_ theme: Theme = .light) {
@@ -49,19 +52,20 @@ public struct StyleSheet: Sendable {
     }
 
     /// Adds to what `tag` changes. It comes after what the tag changed already, so a variation
-    /// of a sheet only has to say what is different:
-    ///
-    ///     extension StyleSheet {
-    ///         /// Larger buttons, farther apart, for fingers.
-    ///         func forTouch() -> StyleSheet {
-    ///             var sheet = self
-    ///             sheet.add(.button) { $0.minSize.height = 44 }
-    ///             sheet.add(.buttonRow) { $0.gap.width = 16 }
-    ///             return sheet
-    ///         }
-    ///     }
+    /// of a sheet only has to say what is different.
     public mutating func add(_ tag: StyleTag, _ change: @escaping Change) {
-        changes[tag, default: []].append(change)
+        changes[tag, default: []].append((change, false))
+    }
+
+    /// Adds a change that is only for fingers, which need larger things, farther apart:
+    ///
+    ///     sheet.add(.day) { $0.minSize = Size(width: 28, height: 28) }
+    ///     sheet.addForTouch(.day) { $0.minSize = Size(width: 40, height: 40) }
+    ///
+    /// It takes its place among the tag's other changes, so add it after those it should win from.
+    /// JynxUI2's own controls have theirs from the start. See `isForTouch`.
+    public mutating func addForTouch(_ tag: StyleTag, _ change: @escaping Change) {
+        changes[tag, default: []].append((change, true))
     }
 
     /// Whether anything was added for `tag`.
@@ -96,7 +100,7 @@ public struct StyleSheet: Sendable {
 
     private func apply(_ tags: [StyleTag], to style: inout Style) {
         for tag in tags {
-            for change in changes[tag] ?? [] { change(&style) }
+            for (change, onlyForTouch) in changes[tag] ?? [] where !onlyForTouch || isForTouch == true { change(&style) }
         }
     }
 }

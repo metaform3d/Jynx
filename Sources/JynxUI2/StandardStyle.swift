@@ -151,6 +151,16 @@ extension StyleSheet {
         add(.scrollBar) { $0.minSize.width = 4; $0.fill = theme.mutedText.opacity(0.45); $0.cornerRadius = .infinity }
         add(.focusRing) { $0.outline = Outline(theme.focusRing, width: 2); $0.cornerRadius = theme.cornerRadius + 2 }
 
+        // A finger needs about 44 points.
+        addForTouch(.button) { $0.minSize = Size(width: 44, height: 44) }
+        addForTouch(.checkbox) { $0.minSize = Size(width: 30, height: 30) }
+        addForTouch(.switch) { $0.minSize = Size(width: 52, height: 30) }
+        addForTouch(.slider) { $0.minSize.height = 44; $0[SliderStyle.self].knobDiameter = 26 }
+        addForTouch(.option) { $0.minSize = Size(width: 44, height: 44) }
+        addForTouch(.textField) { $0.minSize.height = 44 }
+        addForTouch(.dismiss) { $0.minSize = Size(width: 44, height: 44) }
+        addForTouch(.list) { $0[ListStyle.self].gripWidth = 40; $0[ListStyle.self].deleteWidth = 40 }
+
         add(.on) { $0.fill = theme.accent; $0.outline = nil }
         add(.selected) { $0.fill = theme.accent; $0.text.color = theme.onAccent }
         add(.focused) { $0.outline = Outline(theme.accent, width: 2) }

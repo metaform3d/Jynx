@@ -96,7 +96,7 @@ extension UIElement<Year> {
         for (month, length) in year.monthLengths.enumerated() {
             let first = year.firstDay(ofMonth: month)
             cells.append(.text(Year.monthNames[month]))
-            cells.append(.button(MonthFace(days: first..<first + length)) { _ in open(month) })
+            cells.append(.button(MonthFace(days: first..<first + length)) { _ in open(month) }.tag(.bar))
         }
         return .grid(columns: 2, cells).tag(.year)
     }
@@ -107,13 +107,13 @@ extension UIElement<Year> {
         for number in 1...year.monthLengths[month] { cells.append(.day(number, of: month, in: year)) }
         return .vStack(.sections, [
             .hStack([.text(\.title), .hSpacer(), .text(Year.monthNames[month]), .hSpacer(), .dismiss(.cancel)]),
-            .grid(equalColumns: 7, cells),
+            .grid(equalColumns: 7, cells).tag(.month),
         ])
     }
 
     static func day(_ number: Int, of month: Int, in year: Year) -> UIElement {
         let day = year.firstDay(ofMonth: month) + number - 1
-        return .button(DayFace(day: day, number: number)) { $0.cycle(day) }.enable(\.[isOver: day])
+        return .button(DayFace(day: day, number: number)) { $0.cycle(day) }.tag(.day).enable(\.[isOver: day])
     }
 }
 

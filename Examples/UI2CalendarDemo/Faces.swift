@@ -7,13 +7,10 @@ struct DayFace: ButtonFace {
     /// The day of the month.
     let number: Int
 
-    var width: Extent { Extent(min: 28) }
-    var height: Extent { Extent(min: 28) }
-
     func draw(_ year: Year, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         let x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2
-        canvas.fillCircle(x: x, y: y, radius: 14, color: state.shaded(state.style[GoalColors.self][year[mark: day]]))
-        canvas.fillText("\(number)", x: x, y: y, size: 14, color: state.dimmed(state.theme.onAccent),
+        canvas.fillCircle(x: x, y: y, radius: min(bounds.width, bounds.height) / 2, color: state.shaded(state.style[GoalColors.self][year[mark: day]]))
+        canvas.fillText("\(number)", x: x, y: y, size: state.style.text.size, color: state.dimmed(state.theme.onAccent),
                         font: state.theme.font, align: .center, baseline: .middle)
     }
 }
@@ -23,7 +20,6 @@ struct MonthFace: ButtonFace {
     let days: Range<Int>
 
     var width: Extent { Extent(min: 130, stretch: Stretch()) }
-    var height: Extent { Extent(min: 28) }
 
     func draw(_ year: Year, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {
         let pitch = (bounds.width - 6) / 31  // so that days line up from month to month

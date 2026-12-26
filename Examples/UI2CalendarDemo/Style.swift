@@ -10,6 +10,12 @@ extension StyleTag {
     static let year = StyleTag("year")
     /// The days of one month, in a row.
     static let days = StyleTag("days")
+    /// One day, as a button.
+    static let day = StyleTag("day")
+    /// One month as a calendar page.
+    static let month = StyleTag("month")
+    /// One month as a bar.
+    static let bar = StyleTag("bar")
     static let summary = StyleTag("summary")
     static let separator = StyleTag("separator")
     /// Something in the colour of a goal, from 1.
@@ -45,6 +51,12 @@ extension StyleSheet {
         sheet.add(.info) { $0.text.color = theme.mutedText }
         sheet.add(.year) { $0.gap = Size(width: 12, height: 6) }
         sheet.add(.days) { $0.gap.width = 2 }
+        sheet.add(.day) { $0.minSize = Size(width: 28, height: 28); $0.text.size = 14 }
+        sheet.addForTouch(.day) { $0.minSize = Size(width: 40, height: 40); $0.text.size = 18 }
+        sheet.add(.month) { _ in }
+        sheet.addForTouch(.month) { $0.gap = Size(width: 4, height: 4) }
+        sheet.add(.bar) { $0.minSize.height = 28 }
+        sheet.addForTouch(.bar) { $0.minSize.height = 36 }
         sheet.add(.summary) { $0.padding = EdgeInsets(all: 12); $0.outline = Outline(theme.border); $0.cornerRadius = 10 }
         sheet.add(.separator) { $0.minSize = Size(width: 3, height: 22); $0.fill = theme.border }
         for (i, color) in GoalColors(theme).goals.enumerated() { sheet.add(.goal(i + 1)) { $0.text.color = color } }
@@ -57,6 +69,7 @@ extension StyleSheet {
             $0.cornerRadius = 12
         }
         sheet.add(.margin) { $0.padding = EdgeInsets(all: 16) }
+        sheet.addForTouch(.margin) { $0.padding = EdgeInsets(all: 8) }
         sheet.add(.heading) { $0.text.size = 18 }
         sheet.add(.sections) { $0.gap.height = 14 }
         sheet.add(.field) { $0.gap.width = 10 }

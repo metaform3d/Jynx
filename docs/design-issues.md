@@ -15,6 +15,35 @@ Move an entry to **Resolved** (with the decision and commit) once it's settled.
 **Accepted:** in Firefox, the bottom of UI2CalendarDemo jitters by a pixel while the window's height is
 being dragged. Chrome is smooth with the same code.
 
+### Styles don't say enough for general rules, such as a minimum size for touch
+
+*Raised 2026-12-26, from making the calendar's days large enough for a finger.*
+
+Touch shouldn't need to be a special case. That it does shows that styles hold too little meaning: a
+general rule, like "anything that can be pressed is at least 44 points", has nothing to work on. Keeping an
+app's style constants in one place is good, but each app having its own strategy for its UI is not.
+
+**Today:** a tag is only a name, and a `StyleSheet` maps each one to constants. `addForTouch` adds other
+constants for touch. JynxUI2 does this for its own controls, but an app must do it again for each of its
+own tags: the calendar has touch sizes for `.day`, `.bar`, `.month` and `.margin`. Forgetting one gives no warning.
+The sheet doesn't know what can be pressed, though the layout does: it is any element whose layer
+takes the pointer.
+
+**Options:**
+
+1. **Rules about what an element is,** not only what it is called. The layout tells the sheet that an
+   element is interactive, and one rule for the device sets the smallest area for all of those. Which size gives
+   way when there isn't room (seven days across a phone) has to be decided somewhere.
+2. **Separate the area that takes a press from what is drawn.** The smallest area could then go into the gaps
+   around a small control, and its look needn't change. Neighbours' areas mustn't overlap.
+3. **Sizes by role instead of numbers:** "control height", "space between controls", "edge of a page". The
+   platform or theme gives the values, so an app rarely writes any, and touch is another set of values.
+
+They could be combined: 3 for ordinary sizes, with 1 or 2 as a guarantee.
+
+**To decide:** which meanings an element's style should have, and which rules a sheet can make from them.
+`addForTouch` should then go. See steps 13 and 18 in Sources/JynxUI2/DESIGN.md.
+
 ### A workaround for SDL's early mouse release on GNOME
 
 *Raised 2026-12-25, from dragging a list row out of the window.*

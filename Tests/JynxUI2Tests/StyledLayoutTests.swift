@@ -15,12 +15,15 @@ private final class StyledModel {
     var isTight = false
     var isLarge = false
     var title = "title"
+    var isForTouch: Bool?
     var sheet: StyleSheet {
         var sheet = StyleSheet()
         sheet.add(.page) { $0.padding = EdgeInsets(horizontal: 20, vertical: 10); $0.gap = Size(width: 5, height: 14) }
         sheet.add(.tight) { $0.gap = .zero }
         sheet.add(.title) { [isLarge] in $0.text.size = isLarge ? 40 : 20 }
         sheet.add(.tall) { $0.minSize = Size(width: 50, height: 44) }
+        sheet.addForTouch(.tall) { $0.minSize.height = 60 }
+        sheet.isForTouch = isForTouch
         return sheet
     }
 }
@@ -52,6 +55,17 @@ private final class StyledModel {
     @Test func aGridUsesBothGaps() {
         let cells = arranged(.grid(columns: 2, (0..<4).map { _ in box(10, 10) }).tag(.page)).root.children.map(\.rect)
         #expect(cells[3] == Rect(x: 35, y: 34, width: 10, height: 10))
+    }
+
+    @Test func aHandDrawnButtonGetsItsSizeFromTheSheet() {
+        struct Face: ButtonFace {
+            func draw(_ model: StyledModel, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) {}
+        }
+        let layout = arranged(.vStack(alignment: .start, [.button(Face()) { _ in }.tag(.tall)]))
+        #expect(layout.root.children[0].rect == Rect(x: 0, y: 0, width: 50, height: 44))
+        model.isForTouch = true
+        arrange(layout)
+        #expect(layout.root.children[0].rect == Rect(x: 0, y: 0, width: 50, height: 60))
     }
 
     @Test func aStackInsideATaggedOneHasTheOrdinaryGap() {

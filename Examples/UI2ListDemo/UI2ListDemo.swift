@@ -25,8 +25,8 @@ extension TodoList: ListModel {
 @Observable @MainActor
 final class TodoModel {
     let tasks = TodoList()
-    /// For fingers rather than a mouse.
-    var isTouch = false
+    /// For fingers rather than a mouse. A sheet finds this out by itself; here it can be switched.
+    var isTouch = OnScreenKeyboard.isLikely
     private var added = 0
 
     init() {
@@ -44,7 +44,11 @@ final class TodoModel {
 }
 
 extension TodoModel {
-    var sheet: StyleSheet { isTouch ? .app(.dark).forTouch() : .app(.dark) }
+    var sheet: StyleSheet {
+        var sheet = StyleSheet.app(.dark)
+        sheet.isForTouch = isTouch
+        return sheet
+    }
     var status: String { "\(tasks.items.filter { !$0.isDone }.count) left" }
     var hasDone: Bool { tasks.items.contains { $0.isDone } }
     var isEmpty: Bool { tasks.items.isEmpty }
@@ -67,17 +71,8 @@ extension StyleSheet {
         sheet.add(.title) { $0.text.size = 20 }
         sheet.add(.actions) { $0.gap.width = 8 }
         sheet.add(.info) { $0.text.color = theme.mutedText }
-        return sheet
-    }
-
-    /// The same with larger controls, farther apart.
-    func forTouch() -> StyleSheet {
-        var sheet = self
-        sheet.add(.button) { $0.minSize = Size(width: 80, height: 44) }
-        sheet.add(.checkbox) { $0.minSize = Size(width: 28, height: 28) }
-        sheet.add(.list) { $0[ListStyle.self].gripWidth = 36; $0[ListStyle.self].deleteWidth = 36 }
-        sheet.add(.actions) { $0.gap.width = 16 }
-        sheet.add(.row) { $0.padding = EdgeInsets(horizontal: 14, vertical: 12) }
+        sheet.addForTouch(.actions) { $0.gap.width = 16 }
+        sheet.addForTouch(.row) { $0.padding = EdgeInsets(horizontal: 14, vertical: 12) }
         return sheet
     }
 }

@@ -347,7 +347,7 @@ Buttons:
   What is inside it has them too, so a button's title can change colour with it.
 - **`.pressed` takes the place of `.hovered`,** so each describes a whole look. `.disabled` comes after both,
   and applies to everything in the disabled part, including the fill of tagged boxes.
-- **Touch is a variation of the sheet:** see `forTouch()` in UI2ListDemo, which can switch while running.
+- **Touch is a variation of the sheet.** It used to be one that the app made and chose: now see step 18.
 
 The other controls:
 
@@ -457,6 +457,22 @@ From trying UIDemo on an iPhone:
 - **A layer describes its fields** (`Layer.textFields(in:)`, with `RealTextField`), and the browser's are made to
   match after each event and frame. Nothing else in the UI knows about them. Elsewhere
   `LineEditor` does the editing.
+
+## Step 18: larger controls for fingers
+
+*2026-12-25*
+
+An app had to make a sheet for touch and choose it itself, so in the calendar nothing was larger on a phone.
+
+- **A sheet has both:** `sheet.addForTouch(.day) { $0.minSize = ... }` is a change that only applies for touch. It is
+  otherwise like any other, in the order added.
+- **The device decides,** by whether its main way to point is a finger. `sheet.isForTouch` overrides that.
+- **JynxUI2's own controls have touch changes from the start,** most of them to 44 points.
+- **A `ButtonFace` needs no size of its own:** its tags give it one, so that the sheet can change it. One that
+  does give a size is never smaller than that, but can't be made larger for touch without a tag.
+
+This will do for now, but touch shouldn't be a special case: see "Styles don't say enough for general rules" in
+docs/design-issues.md.
 
 ## Open
 

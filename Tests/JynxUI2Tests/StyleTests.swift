@@ -68,6 +68,18 @@ extension StyleSheet {
         #expect(shown([], [.hovered]) == nil)
     }
 
+    @Test func touchChangesApplyOnlyForTouch() {
+        var sheet = sheet
+        sheet.addForTouch(.large) { $0.text.size = 30 }
+        #expect(sheet.style([.large]).text.size == 20)
+        #expect(sheet.style([.button]).minSize == .zero)
+        sheet.isForTouch = true
+        #expect(sheet.style([.large]).text.size == 30)
+        #expect(sheet.style([.button]).minSize == Size(width: 44, height: 44))
+        sheet.add(.large) { $0.text.size = 25 }  // the last one added wins, as always
+        #expect(sheet.style([.large]).text.size == 25)
+    }
+
     @Test func valuesOfTheAppsOwn() {
         var sheet = sheet
         #expect(sheet.style([.button])[GoalColors.self].done == theme.accent)  // from the theme

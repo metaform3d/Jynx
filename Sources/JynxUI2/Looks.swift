@@ -10,18 +10,22 @@ import Observation
 ///
 ///     struct DayFace: ButtonFace {
 ///         let day: Int
-///         var width: Extent { Extent(min: 30) }
-///         var height: Extent { Extent(min: 30) }
 ///         func draw(_ model: Year, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas) { ... model.color(day) ... }
 ///     }
-///     ... .button(DayFace(day: 5)) { $0.mark(5) }
+///     ... .button(DayFace(day: 5)) { $0.mark(5) }.tag(.day)
 @MainActor
 public protocol ButtonFace<Model> {
     associatedtype Model: AnyObject & Observable
+    // What it needs. The default is zero: the size comes from the style sheet, by the button's tags.
     var width: Extent { get }
     var height: Extent { get }
     /// Draws the button filling `bounds`.
     func draw(_ model: Model, _ state: ControlState, in bounds: Rect, on canvas: SharedCanvas)
+}
+
+extension ButtonFace {
+    public var width: Extent { Extent(min: 0) }
+    public var height: Extent { Extent(min: 0) }
 }
 
 /// How a boolean control looks. Conform to it for a different graphical style.

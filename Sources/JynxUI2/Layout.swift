@@ -51,7 +51,11 @@ public final class Layout<Model: AnyObject & Observable> {
 
     private init(model: Model, sheet: @escaping @MainActor () -> StyleSheet, _ element: UIElement<Model>) {
         self.model = model
-        self.sheet = sheet
+        self.sheet = {
+            var sheet = sheet()
+            sheet.isForTouch = sheet.isForTouch ?? OnScreenKeyboard.isLikely
+            return sheet
+        }
         self.element = element
         root = Junction(element, model: { model })
         focus.findControls = { [weak root] in root?.hosts ?? [] }

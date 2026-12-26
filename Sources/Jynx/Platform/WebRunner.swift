@@ -36,6 +36,7 @@ enum PlatformRunner {
         syncCanvasSize(gpu)
         let context = AppContext(gpu: gpu, frames: frames, width: gpu.width, height: gpu.height)
         context.displayScale = JSObject.global.devicePixelRatio.number ?? 1
+        OnScreenKeyboard.isLikely = JSObject.global.matchMedia!("(hover: none) and (pointer: coarse)").matches.boolean ?? false
         let root = try AppLayer(context: context) { try A(context: $0) }
         WebLoop(root: root).start()
     }
@@ -124,7 +125,6 @@ final class WebLoop<A: App> {
             root.endTextInput()
             syncTextInput()
         })
-        OnScreenKeyboard.isLikely = JSObject.global.matchMedia!("(hover: none) and (pointer: coarse)").matches.boolean ?? false
         if OnScreenKeyboard.isLikely {
             textFields = WebTextFields(canvas: canvas, onChange: { [unowned self] in syncTextInput() }, onEnd: { [unowned self] in
                 root.endTextInput()
