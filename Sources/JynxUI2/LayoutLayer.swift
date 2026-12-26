@@ -37,12 +37,16 @@ final class LayoutLayer: Layer {
     func textInputArea(in geometry: LayerGeometry) -> Rect? { focus.current?.currentTextInputArea }
     func endTextInput() { focus.endTextInput() }
     func textFields(in geometry: LayerGeometry) -> [RealTextField] {
-        focus.findControls().filter(\.layer.isTextInput).flatMap { [focus] host in
+        focus.findControls().flatMap { [focus] host in
             host.currentTextFields.map { field in
-                var field = field
-                field.isFocused = focus.current === host
-                field.focus = { focus.move(to: host) }
-                return field
+                var outer = field
+                // An app's field has the keyboard if the app does, and the field has the app's.
+                outer.isFocused = focus.current === host && (host.layer.isTextInput || field.isFocused)
+                outer.focus = {
+                    focus.move(to: host)
+                    field.focus()
+                }
+                return outer
             }
         }
     }

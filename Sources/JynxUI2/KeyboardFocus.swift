@@ -10,11 +10,13 @@ struct KeyUse {
 /// Which control in one live UI has the keyboard, and how that changes:
 /// - Tab and Shift-Tab go through the controls in the order they are described, skipping
 ///   those that are hidden or disabled. What the next one is in scrolls to show it.
-/// - A click gives the keyboard to something that edits text, and to nothing else. Clicking
-///   another control takes it away from a control that isn't for text.
+/// - A click gives the keyboard to something that edits text or is an app, and to nothing else.
+///   Clicking another control takes it away from a control that isn't one of those.
 /// - A key that the control has no use for goes to the elements around it, innermost first. If
 ///   that removes the control (Delete, in a list), the one like it in the next row takes over.
-/// - Escape cancels a drag, if there is one.
+/// - Escape cancels a drag, if there is one. If not, it takes the keyboard from an app that has no
+///   use for it.
+/// - In an app inside another one, Tab after the last control leaves the app.
 /// - `.startsFocused()` says what has it at first. Without that, nothing does.
 @Observable @MainActor
 final class KeyboardFocus {
@@ -34,6 +36,8 @@ final class KeyboardFocus {
     @ObservationIgnored var drawRing: @MainActor (SharedDrawContext) -> Void = { _ in }
     /// Whether the UI has the keyboard, in the app and the window.
     @ObservationIgnored private var isActive = false
+    /// Whether the UI's app is inside another one.
+    @ObservationIgnored var isEmbedded = false
     @ObservationIgnored private var hasStarted = false
     @ObservationIgnored private var isShiftDown = false
 
@@ -69,7 +73,8 @@ final class KeyboardFocus {
 
     /// The user closed the on-screen keyboard.
     func endTextInput() {
-        if let current, current.layer.isTextInput { move(to: nil) }
+        guard let current else { return }
+        if current.layer.isTextInput { move(to: nil) } else { current.layer.endTextInput() }
     }
 
     /// The UI is gone from the screen. If it comes back, it starts again.
@@ -81,9 +86,9 @@ final class KeyboardFocus {
 
     /// The pointer was pressed on `host`.
     func pressed(on host: HostLayer) {
-        if host.layer.isTextInput {
+        if host.layer.takesKeyboardWhenClicked {
             move(to: host)
-        } else if let current, !current.layer.isTextInput {
+        } else if let current, !current.layer.takesKeyboardWhenClicked {
             move(to: nil)
         }
     }
@@ -120,6 +125,10 @@ final class KeyboardFocus {
             successor = use.successor
             return true
         }
+        if key == .escape, let layer = current?.layer, layer.takesKeyboardWhenClicked, !layer.isTextInput {
+            move(to: nil)
+            return true
+        }
         guard key == .tab else { return false }
         return moveToNext(backward: isShiftDown)
     }
@@ -129,7 +138,10 @@ final class KeyboardFocus {
         let order = backward ? controls.reversed() : controls
         // Those after the current one, then around from the start.
         let start = order.firstIndex { $0 === current }.map { $0 + 1 } ?? 0
-        guard let next = (order[start...] + order[..<start]).first(where: \.canTakeFocus) else { return false }
+        guard let next = (order[start...] + (isEmbedded ? [] : order[..<start])).first(where: \.canTakeFocus) else {
+            if isEmbedded { move(to: nil) }
+            return false
+        }
         move(to: next)
         reveal(next)
         return true

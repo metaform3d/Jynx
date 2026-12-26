@@ -75,6 +75,7 @@ public final class Layout<Model: AnyObject & Observable> {
     func liveLayer(in context: AppContext) -> LayoutLayer {
         if let layer { return layer }
         self.context = context
+        focus.isEmbedded = context.frames.parent != nil
         focus.drawRing = { [sheet] target in
             let bounds = target.bounds, style = sheet().style([.focusRing]), line = style.outline?.width ?? 0
             target.canvas.drawBox(style, in: Rect(x: bounds.x - line, y: bounds.y - line, width: bounds.width + 2 * line, height: bounds.height + 2 * line))

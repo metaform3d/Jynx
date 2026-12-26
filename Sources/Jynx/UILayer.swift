@@ -12,8 +12,6 @@ import JynxUI
 ///         })
 ///     }
 ///
-/// `AppView` nodes in the tree show other apps inside the UI.
-///
 /// `placement` puts the UI in part of the app (a side panel, a corner). The nodes are laid out
 /// in its rect, in points from the rect's top-left corner: the placement's `origin` and `scale`
 /// don't change them (`zoom` does).
@@ -46,9 +44,6 @@ public final class UILayer: Layer, PassDrawing {
     public var zIndex = 0.0 { didSet { context.frames.requestFrame() } }
     /// Cut drawing at the layer's rect (on by default), so nodes laid out past it don't show.
     public var clipsToRect = true { didSet { context.frames.requestFrame() } }
-    private var time: FrameTime?
-    /// `AppView`s drawn last frame, to pause when they stop being shown.
-    private var shownViews: [ObjectIdentifier: WeakAppView] = [:]
 
     /// Several top-level nodes are put in a `VStack`.
     public init(context: AppContext, theme: Theme = .light, opaque: Bool = true, placement: LayerPlacement = .fill,
@@ -107,10 +102,6 @@ public final class UILayer: Layer, PassDrawing {
             ?? LayerGeometry(rect: Rect(x: 0, y: 0, width: Double(context.width), height: Double(context.height)))
     }
 
-    public func update(_ time: FrameTime) {
-        self.time = time
-    }
-
     public func draw(_ target: PassDrawContext) {
         let frame = target.frame, geometry = target.geometry
         let theme = theme()
@@ -118,7 +109,6 @@ public final class UILayer: Layer, PassDrawing {
         let s = scale
         let rect = geometry.rect
         root.layout(width: rect.width / s, height: rect.height / s)
-        renderAppViews(frame, scale: s * root.fitScale)
         // Covering the whole frame, an opaque UI can clear it; otherwise it fills only its rect.
         let fillsFrame = rect == Rect(x: 0, y: 0, width: Double(frame.width), height: Double(frame.height))
         frame.renderPass(clear: isOpaque && fillsFrame ? root.theme.background : nil) { pass in
@@ -132,20 +122,4 @@ public final class UILayer: Layer, PassDrawing {
             canvas.render(in: pass)
         }
     }
-
-    /// Embedded apps draw into their own targets first; the canvas then draws those like images.
-    private func renderAppViews(_ frame: GPUFrame, scale: Double) {
-        var shown: [ObjectIdentifier: WeakAppView] = [:]
-        root.forEachVisibleNode { node in
-            guard let view = node as? AppView else { return }
-            shown[ObjectIdentifier(view)] = WeakAppView(view: view)
-            if let time { view.renderIfNeeded(in: frame, scale: scale, time: time) }
-        }
-        for (id, entry) in shownViews where shown[id] == nil { entry.view?.pause() }
-        shownViews = shown
-    }
-}
-
-private struct WeakAppView {
-    weak var view: AppView?
 }

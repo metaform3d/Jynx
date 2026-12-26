@@ -83,6 +83,7 @@ struct ChildSchedulerTests {
         parent.onWake = { wakes += 1 }
         let child = FrameScheduler(policy: .onDemand, parent: parent)
         parent.frameWillRender()
+        child.shownInParent()
         #expect(parent.needsFrame)  // the child's first frame
         #expect(!parent.needsOwnFrame)
         child.frameWillRender()
@@ -92,18 +93,23 @@ struct ChildSchedulerTests {
         #expect(parent.needsFrame)
     }
 
-    @Test func pausedChildrenAreIgnored() {
+    @Test func childrenThatArentShownAreIgnored() {
         let parent = FrameScheduler(policy: .onDemand)
-        parent.frameWillRender()
         var wakes = 0
         parent.onWake = { wakes += 1 }
         let child = FrameScheduler(policy: .continuous, parent: parent)
-        child.isPaused = true
+        parent.frameWillRender()
+        #expect(!parent.needsFrame)  // it was never drawn
+        child.shownInParent()
+        #expect(parent.needsFrame)
+        child.frameWillRender()
+        parent.frameWillRender()  // a frame without it
         #expect(!parent.needsFrame)
         child.requestFrame()
         #expect(wakes == 0)
-        child.isPaused = false
-        #expect(wakes == 1)
+        parent.requestFrame()
+        parent.frameWillRender()
+        child.shownInParent()
         #expect(parent.needsFrame)
     }
 }

@@ -1,4 +1,5 @@
 import Jynx
+import JynxUI2
 import Observation
 
 /// Apps inside a UI. Each panel is an ordinary app (`App` or `AppContent`) shown with `AppView`: it gets its own
@@ -7,121 +8,75 @@ import Observation
 ///
 /// - The cube draws continuous frames; the sketch pad and counter draw only when they change.
 /// - Click a panel (or Tab to it) to give it the keyboard. Keys it doesn't use come back to
-///   the UI: Tab moves on, Escape gives focus back.
-/// - The counter has a UI of its own (a `UILayer` inside an `AppView` inside a `UILayer`).
-/// - The layout adapts to the window (`SizeSelector`): a sidebar when wide, controls on top
-///   when narrower, one column on a phone. The apps move between layouts in `Slot`s.
+///   the UI: Tab moves on, Escape leaves.
+/// - The counter has a UI of its own (a `Layout` inside an `AppView` inside a `Layout`).
+/// - The layout adapts to the window: a sidebar when wide, controls on top when narrower, one
+///   column on a phone. The same apps are in all three, so they go on when it changes.
 @main
 struct AppViewDemo: App {
     static let config = AppConfig(title: "Apps in a UI", width: 1000, height: 700, frames: .onDemand)
 
-    init(context: AppContext) {
-        let shared = SharedState()
-        let sketch = SketchModel()
+    let context: AppContext
+    let layout: Layout<SharedState>
 
-        // The apps, made once. Each layout below shows them through a `Slot`, so switching
-        // layouts moves them instead of starting new ones (the cube keeps turning, the count stays).
+    init(context: AppContext) {
+        self.context = context
+        let shared = SharedState()
         let cube = AppView(in: context) { try Cube(context: $0, shared: shared) }
-        let sketchPad = AppView(in: context) { Sketch(context: $0, model: sketch) }
+        let sketchPad = AppView(in: context) { Sketch(context: $0, model: shared.sketch) }
         let counter = AppView(Counter.self, in: context)
 
-        func panel(_ title: String, _ hint: String, _ view: AppView) -> Node {
-            VStack(spacing: 6) {
-                HStack {
-                    Label(title)
-                    Spacer()
-                    Label(hint).font(size: 12).foreground(\.mutedText)
-                }
-                Slot(view).flex()
-            }
-            .padding(10)
-            .background(\.surface, cornerRadius: 10)
-            .flex()
-        }
-        func cubePanel() -> Node { panel("Cube", "Drag to turn · Space pauses", cube) }
-        func sketchPanel() -> Node {
-            panel("Sketch pad", "Scroll: brush · C clears", sketchPad).hidden(when: { !shared.showSketch })
-        }
-        func counterPanel() -> Node { panel("Counter", "Its own UI layer", counter) }
+        let cubePanel: UIElement<SharedState> = .panel("Cube", "Drag to turn · Space pauses", cube)
+        let sketchPanel: UIElement<SharedState> = .panel("Sketch pad", "Scroll: brush · C clears", sketchPad).show(\.showSketch)
+        let counterPanel: UIElement<SharedState> = .panel("Counter", "Its own UI", counter)
+        let speed: UIElement<SharedState> = .slider(\.cubeSpeed, in: 0...3)
+        let showSketch: UIElement<SharedState> = .toggle(\.showSketch, look: .switch)
+        let strokeCount: UIElement<SharedState> = .text(\.sketch.strokeCount, .info)
+        let clearSketch: UIElement<SharedState> = .button("Clear sketch", .secondary) { $0.sketch.strokes = [] }.enable(\.sketch.hasStrokes)
+        let hint = "Click a panel for its keys · Tab moves on · Escape leaves"
 
-        // The controls, as a sidebar column or as two compact rows.
-        func strokeCount() -> Node {
-            Label { sketch.strokes.isEmpty ? "No strokes" : sketch.strokes.count.counted("stroke") }.foreground(\.mutedText)
-        }
-        func clearButton() -> Node {
-            Button("Clear sketch", style: .secondary) { sketch.strokes = [] }.disabled { sketch.strokes.isEmpty }
-        }
-        func sidebar() -> Node {
-            VStack(spacing: 10) {
-                Label("Cube speed")
-                Slider(value: Binding(shared, \.cubeSpeed), in: 0...3)
-                Toggle("Show sketch pad", isOn: Binding(shared, \.showSketch), style: .switch)
-                strokeCount()
-                clearButton()
-                Spacer()
-                Label("The panels are apps. The cube draws every frame; the others only when "
-                      + "something changes, and a hidden panel draws nothing.")
-                    .font(size: 12).foreground(\.mutedText).wrap()
-            }
-            .frame(width: 190)
-        }
-        func controlRows() -> Node {
-            VStack(spacing: 8) {
-                HStack(spacing: 12) {
-                    Label("Cube speed")
-                    Slider(value: Binding(shared, \.cubeSpeed), in: 0...3).flex()
-                }
-                HStack(spacing: 12) {
-                    Toggle("Sketch pad", isOn: Binding(shared, \.showSketch), style: .switch)
-                    Spacer()
-                    strokeCount()
-                    clearButton()
-                }
-            }
-        }
+        let sidebar: UIElement<SharedState> = .vStack(.sidebar, [
+            .text("Cube speed"),
+            speed,
+            .hStack([showSketch, .text("Show sketch pad")]),
+            strokeCount,
+            clearSketch.hStretch(),
+            .vSpacer(),
+            .text("The panels are apps. The cube draws every frame; the others only when "
+                  + "something changes, and a hidden panel draws nothing.", .info, .small),
+        ]).frame(width: 190)
+        let controlRows: UIElement<SharedState> = .vStack([
+            .hStack([.text("Cube speed"), speed]),
+            .hStack([showSketch, .text("Sketch pad"), .hSpacer(), strokeCount, clearSketch]),
+        ])
+        let bothPanels: UIElement<SharedState> = .hStack(.panels, alignment: .stretch, [cubePanel, sketchPanel])
 
-        context.addLayer(UILayer(context: context) {
-            VStack(spacing: 12) {
-                // The hint beside the title when it fits, else under it.
-                SizeSelector {
-                    HStack {
-                        Label("Apps in a UI").font(size: 24)
-                        Spacer()
-                        Label("Click a panel for its keys · Tab moves on · Escape leaves").foreground(\.mutedText)
-                    }
-                    VStack(spacing: 4) {
-                        Label("Apps in a UI").font(size: 24)
-                        Label("Click a panel for its keys · Tab moves on · Escape leaves")
-                            .font(size: 12).foreground(\.mutedText).wrap()
-                    }
-                }
+        layout = Layout(shared, style: .app(.light), .vStack(.page, [
+            // The hint beside the title when it fits, else under it.
+            .firstFitting([
+                .hStack([.text("Apps in a UI", .title), .hSpacer(), .text(hint, .info)]),
+                .vStack([.text("Apps in a UI", .title), .text(hint, .info, .small)]),
+            ]),
+            // Wide: sidebar and panels. Medium: controls on top. Narrow (phones): one column.
+            .firstFitting([
+                .hStack(.panels, alignment: .stretch, [sidebar, .vStack(.panels, [bothPanels, counterPanel.frame(height: 190)])]),
+                .vStack(.panels, [controlRows, bothPanels, counterPanel.frame(height: 190)]),
+                .vStack(.panels, [controlRows, cubePanel, sketchPanel, counterPanel.frame(height: 190)]),
+            ]),
+        ]))
+        layout.show(in: context)
+    }
 
-                // Wide: sidebar and panels. Medium: controls on top. Narrow (phones): one column.
-                SizeSelector(.minWidths([780, 540])) {
-                    HStack(spacing: 12, alignment: .stretch) {
-                        sidebar()
-                        VStack(spacing: 12) {
-                            HStack(spacing: 12, alignment: .stretch) { cubePanel(); sketchPanel() }.flex()
-                            counterPanel().frame(height: 190)
-                        }
-                        .flex()
-                    }
-                    VStack(spacing: 12) {
-                        controlRows()
-                        HStack(spacing: 12, alignment: .stretch) { cubePanel(); sketchPanel() }.flex()
-                        counterPanel().frame(height: 190)
-                    }
-                    VStack(spacing: 10) {
-                        controlRows()
-                        cubePanel()
-                        sketchPanel()
-                        counterPanel().frame(height: 170)
-                    }
-                }
-                .flex()
-            }
-            .padding(16)
-        })
+    func update(_ time: FrameTime) { layout.arrange(filling: context) }
+
+    func draw(_ frame: GPUFrame) {
+        frame.renderPass(clear: Theme.light.background) { _ in }
+    }
+}
+
+extension UIElement<SharedState> {
+    static func panel(_ title: String, _ hint: String, _ view: AppView) -> UIElement {
+        .vStack(.panel, [.hStack([.text(title), .hSpacer(), .text(hint, .info, .small)]), .app(view)])
     }
 }
 
@@ -129,6 +84,41 @@ struct AppViewDemo: App {
 final class SharedState {
     var cubeSpeed = 1.0
     var showSketch = true
+    let sketch = SketchModel()
+}
+
+extension StyleTag {
+    static let page = StyleTag("page")
+    static let title = StyleTag("title")
+    static let info = StyleTag("info")
+    static let small = StyleTag("small")
+    static let sidebar = StyleTag("sidebar")
+    /// Panels beside or under each other.
+    static let panels = StyleTag("panels")
+    static let panel = StyleTag("panel")
+    static let counter = StyleTag("counter")
+    static let count = StyleTag("count")
+}
+
+extension StyleSheet {
+    static func app(_ theme: Theme) -> StyleSheet {
+        var sheet = StyleSheet(theme)
+        sheet.add(.page) { $0.padding = EdgeInsets(all: 16); $0.gap.height = 12 }
+        sheet.add(.title) { $0.text.size = 24 }
+        sheet.add(.info) { $0.text.color = theme.mutedText }
+        sheet.add(.small) { $0.text.size = 12 }
+        sheet.add(.sidebar) { $0.gap.height = 10 }
+        sheet.add(.panels) { $0.gap = Size(width: 12, height: 12) }
+        sheet.add(.panel) {
+            $0.padding = EdgeInsets(all: 10)
+            $0.gap.height = 6
+            $0.fill = theme.surface
+            $0.cornerRadius = 10
+        }
+        sheet.add(.counter) { $0.padding = EdgeInsets(all: 16); $0.gap = Size(width: 16, height: 10) }
+        sheet.add(.count) { $0.text.size = 44 }
+        return sheet
+    }
 }
 
 // MARK: - Cube: 3D, continuous frames, pointer capture
@@ -248,6 +238,9 @@ final class SketchModel {
     var cursor: Vec2?
     var brush = 4.0
     var focused = false
+
+    var hasStrokes: Bool { !strokes.isEmpty }
+    var strokeCount: String { hasStrokes ? strokes.count.counted("stroke") : "No strokes" }
 }
 
 struct Sketch: AppContent {
@@ -323,34 +316,40 @@ struct Sketch: AppContent {
     }
 }
 
-// MARK: - Counter: an embedded app with a UI layer of its own
+// MARK: - Counter: an embedded app with a UI of its own
 
 @Observable @MainActor
 final class CounterModel {
     var count = 0
     var step = 1.0
+
+    var countText: String { "\(count)" }
+    var stepText: String { "Step \(Int(step))" }
 }
 
 struct Counter: App {
+    let context: AppContext
+    let layout: Layout<CounterModel>
+
     init(context: AppContext) {
-        let model = CounterModel()
-        context.addLayer(UILayer(context: context, theme: .dark) {
-            HStack(spacing: 16) {
-                Label { "\(model.count)" }.font(size: 44).frame(width: 110).textAlign(.center)
-                VStack(spacing: 10) {
-                    HStack {
-                        Button("–") { model.count -= Int(model.step) }.frame(width: 44)
-                        Button("+") { model.count += Int(model.step) }.frame(width: 44)
-                        Button("Reset", style: .secondary) { model.count = 0 }
-                    }
-                    HStack {
-                        Label { "Step \(Int(model.step))" }.frame(width: 60)
-                        Slider(value: Binding(model, \.step), in: 1...10, step: 1).flex()
-                    }
-                }
-                .flex()
-            }
-            .padding(16)
-        })
+        self.context = context
+        layout = Layout(CounterModel(), style: .app(.dark), .hStack(.counter, [
+            .text(\.countText, .count).hAlign(.center).frame(width: 110),
+            .vStack([
+                .hStack([
+                    .button("–") { $0.count -= Int($0.step) }.frame(width: 44),
+                    .button("+") { $0.count += Int($0.step) }.frame(width: 44),
+                    .button("Reset", .secondary) { $0.count = 0 },
+                ]),
+                .hStack([.text(\.stepText).frame(width: 60), .slider(\.step, in: 1...10, step: 1)]),
+            ]),
+        ]))
+        layout.show(in: context)
+    }
+
+    func update(_ time: FrameTime) { layout.arrange(filling: context) }
+
+    func draw(_ frame: GPUFrame) {
+        frame.renderPass(clear: Theme.dark.background) { _ in }
     }
 }

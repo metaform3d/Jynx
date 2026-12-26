@@ -9,10 +9,12 @@ public protocol PlaceableLayer: Layer {
     /// are (those shown), in the layer's coordinates. A control that arranges parts with a layout (labels on
     /// buttons, say) draws its own graphics to match. The default does nothing.
     func placed(size: Size, children: [Rect])
-    /// Whether it is for editing text. Then a click gives it the keyboard, and it shows by
-    /// itself that it has it, instead of getting a ring. (Whether a layer can have the keyboard
-    /// at all is `acceptsFocus`.) The default is false.
+    /// Whether it is for editing text. Then it shows by itself that it has the keyboard, instead of
+    /// getting a ring. (Whether a layer can have the keyboard at all is `acceptsFocus`.) The default is false.
     var isTextInput: Bool { get }
+    /// Whether a click gives it the keyboard. Then a click on something else that has no use for the
+    /// keyboard doesn't take it away. The default is `isTextInput`.
+    var takesKeyboardWhenClicked: Bool { get }
     /// It was given the keyboard, by a click, Tab or the layout. `focusGained` follows, now or when
     /// the window has the focus. That also comes, without this, each time the user returns to the
     /// window. The default does nothing.
@@ -37,6 +39,7 @@ public protocol PlaceableLayer: Layer {
 
 extension PlaceableLayer {
     public var isTextInput: Bool { false }
+    public var takesKeyboardWhenClicked: Bool { isTextInput }
     public func tookKeyboard() {}
     public func handle(_ key: Key, fromChild index: Int) -> Bool { false }
     public var usesDrags: Bool { false }

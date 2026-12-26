@@ -15,8 +15,8 @@ public enum FramePolicy: Sendable {
 ///   so an on-demand app animates smoothly and then goes idle again.
 ///
 /// An app embedded in another (in an `AppView`) has a child scheduler: its needs count as
-/// its parent's, so the window draws when either does, unless the child is paused (its view is
-/// hidden or out of the tree).
+/// its parent's, so the window draws when either does. That is only while the child is shown: if it
+/// wasn't drawn in the parent's last frame, its needs wait until it is again.
 @MainActor
 public final class FrameScheduler {
     public var policy: FramePolicy {
@@ -29,10 +29,14 @@ public final class FrameScheduler {
     private var animations = 0
     public private(set) weak var parent: FrameScheduler?
     private var children: [WeakScheduler] = []
-    /// A paused scheduler's needs don't reach its parent. Unpausing wakes the parent if needed.
-    public var isPaused = false {
-        didSet { if !isPaused, oldValue, needsFrame { wake() } }
-    }
+    /// The parent's frame that the app was last drawn in.
+    private var shownFrame: Int?
+
+    /// Whether the app was drawn in its parent's last frame. An app without a parent is always shown.
+    public var isShown: Bool { parent.map { $0.frameCount == shownFrame } ?? true }
+
+    /// For what draws an embedded app: says that it is in the frame the parent is drawing now.
+    public func shownInParent() { shownFrame = parent?.frameCount }
 
     /// Set by the platform runner: called when a frame becomes needed, so a loop waiting
     /// for events (native) or with no animation frame scheduled (browser) can start one.
@@ -45,10 +49,10 @@ public final class FrameScheduler {
         parent?.children.append(WeakScheduler(scheduler: self))
     }
 
-    /// Whether the next display refresh should produce a frame (for this scheduler or an
-    /// unpaused child).
+    /// Whether the next display refresh should produce a frame (for this scheduler or a
+    /// child that is shown).
     public var needsFrame: Bool {
-        needsOwnFrame || children.contains { $0.scheduler.map { !$0.isPaused && $0.needsFrame } ?? false }
+        needsOwnFrame || children.contains { $0.scheduler.map { $0.isShown && $0.needsFrame } ?? false }
     }
 
     /// Whether this scheduler itself (not counting children) wants a frame.
@@ -85,7 +89,7 @@ public final class FrameScheduler {
     }
 
     private func wake() {
-        guard !isPaused else { return }
+        guard isShown else { return }
         onWake?()
         parent?.wake()
     }

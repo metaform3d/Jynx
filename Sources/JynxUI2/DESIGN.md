@@ -483,6 +483,13 @@ docs/design-issues.md.
   sprites in a `GroupLayer`.
 - **SpriteDemo and AudioDemo use JynxUI2.** AudioDemo's actions and texts are now in its model. A row of a grid that
   occurs several times is a function that takes key paths, joined with `appending(path:)`.
+- **An `AppView` is an ordinary layer,** no longer a node, so it can be used without a layout too. `.app(view)` is a thin
+  layer that puts it in a layout. The same view can be in several arrangements of a `firstFitting`, and the app
+  goes on when the arrangement changes. If it had the keyboard, it loses it then.
+- **An app that wasn't drawn in the last frame isn't shown,** and its needs don't cause frames. Nothing has to pause it.
+- **`takesKeyboardWhenClicked`** is what text fields and apps have in common. An app keeps the keyboard when a
+  button outside it is clicked.
+- **Tab leaves an embedded UI** after its last control, where a UI filling the window starts again at its first.
 
 ## Open
 

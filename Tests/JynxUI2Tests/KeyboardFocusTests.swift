@@ -7,6 +7,8 @@ final class FocusLayer: PlaceableLayer {
     var placement = LayerPlacement.fill
     var acceptsFocus = true
     var isTextInput = false
+    var isApp = false
+    var takesKeyboardWhenClicked: Bool { isTextInput || isApp }
     var log: [String] = []
     var drawing: DrawStrategy { .nothing }
     var timesTaken = 0
