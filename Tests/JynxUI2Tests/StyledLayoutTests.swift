@@ -68,6 +68,14 @@ private final class StyledModel {
         #expect(layout.root.children[0].rect == Rect(x: 0, y: 0, width: 50, height: 60))
     }
 
+    @Test func aStretchedButtonHasItsTitleInTheMiddle() {
+        let row = arranged(.vStack(alignment: .stretch, [.button("OK") { _ in }, .button("Longer") { _ in }.frame(width: 200)])).root
+        let button = row.children[0], title = button.children[0]
+        #expect(button.rect.width == 300)
+        #expect(title.rect.width < 50)
+        #expect(abs(title.rect.x + title.rect.width / 2 - 150) < 0.01)
+    }
+
     @Test func aStackInsideATaggedOneHasTheOrdinaryGap() {
         let inner = arranged(.vStack(.page, [.hStack([box(10, 10), box(10, 10)])])).root.children[0].children.map(\.rect)
         #expect(inner == [Rect(x: 20, y: 10, width: 10, height: 10), Rect(x: 38, y: 10, width: 10, height: 10)])

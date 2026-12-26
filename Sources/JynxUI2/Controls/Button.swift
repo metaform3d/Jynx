@@ -65,6 +65,6 @@ extension UIElement {
     }
 
     static func button(_ title: UIElement, _ tags: [StyleTag], layer: @escaping MakeLayer) -> UIElement {
-        UIElement(.button, Border(.zero), [title], layer: layer).tagged(tags.map { ($0, nil) })
+        UIElement(.button, Centered(), [title], layer: layer).tagged(tags.map { ($0, nil) })
     }
 }

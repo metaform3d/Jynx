@@ -1,9 +1,10 @@
 # Moving Habit to JynxUI2
 
-*Plan, 2026-12-26. Step 1 is done. Delete this file when all of it is.*
+*Plan, 2026-12-26. All but the manual tests is done. Delete this file when they are.*
 
 Habit is about 600 lines in four files. UI2CalendarDemo was made as a smaller version of it, so nearly
-every part has been tried already. **JynxUI2 needs nothing new.**
+every part has been tried already. JynxUI2 needed only a
+small fix: the title of a button wider than its title was on the left, not in the middle.
 
 ## What must not change
 
@@ -31,11 +32,15 @@ Each is a commit that builds and runs.
 
 1. **Done: prepare the model.** Each day is an `@Observable` object, so in the new UI marking one redraws only what shows it. The
    saved format is the same. Today's day number is right in every month. A goal's description is on its own line.
-2. **Give the model what the UI will show:** the subscripts and texts in the table. The old UI goes on working.
-3. **Move the whole UI:** the page, the three dialogs, the two faces and the style sheet. This is one step, because a
-   half-moved UI would need both systems and two themes. About 300 lines go, and fewer come back.
-4. **Remove what is left over:** `Habit.model`, `MonthLayout`, `Palette`'s unused colours.
-5. **Compare with the old version:** pictures of both at desktop and phone sizes, then a short list of manual tests.
+2. **Done: move the whole UI.** The model is in `Model.swift`, colours and styles in `Style.swift`, and each
+   hand-drawn button in a file of its own. `Habit.model` and `MonthLayout` are gone.
+3. **Done: compare with the old version,** in Chrome at 1300 x 760 and as a phone, 390 x 664.
+4. **To do: try it by hand:**
+   - [x] iPhone: tap a month, then its days: they are easy to hit
+        - day buttons could be a bit bigger
+   - [x] iPhone: in Config, go through all six fields with the keyboard's arrows: each one can be seen
+   - [x] Linux: drag the window from wide to narrow: the days change to bars, and nothing jumps
+   - [x] Linux: quit and start again: the marks and goals are kept
 
 ## What will look different
 
@@ -45,13 +50,10 @@ Each is a commit that builds and runs.
 
 ## To decide
 
-1. **The day buttons on a phone.** They are 35 by 43 points already, so they need no touch size. A month's dialog is
-   then 365 points wide with its margins: it fits an iPhone, but not the narrowest Android phones (360) unless the gap
-   between days is a little smaller for touch. Recommended: a smaller gap.
-2. **Midnight.** Habit works out today only when it starts, so one left open doesn't let you mark the new day, and
-   stays in the old year after 31 December. It does this now too. Recommended: leave it until after the move.
+**Midnight.** Habit works out today only when it starts, so one left open doesn't let you mark the new day, and
+   stays in the old year after 31 December. It does this now too. Recommended: now that the move is done, do it next.
 
-## While moving
+## Notes
 
 - **No test target:** Habit is small enough to test by using it. Assertions check what it assumes.
 - Habit uses Jynx from the folder beside it, so it needs the `ui-node-redesign` branch checked out there until that

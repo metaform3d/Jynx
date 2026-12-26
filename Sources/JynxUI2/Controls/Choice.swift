@@ -68,7 +68,7 @@ extension UIElement {
     public static func choice<Value: Equatable>(_ options: [(title: String, value: Value)],
                                                 selection: ReferenceWritableKeyPath<Model, Value>) -> UIElement {
         let titles = options.map { option in
-            UIElement(.option, Border(.zero), [.text(option.title)]) { context in
+            UIElement(.option, Centered(), [.text(option.title)]) { context in
                 BoxLayer(takesPointer: false) {
                     var style = context.style()
                     if style.fill == nil, style.shade > 0 {  // shades the choice behind it

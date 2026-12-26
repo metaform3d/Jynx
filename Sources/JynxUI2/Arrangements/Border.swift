@@ -44,6 +44,15 @@ public struct Border: Arrangement {
     }
 }
 
+/// Its children in the middle, however much space it is given. Unlike `centered()`, it asks for no
+/// more than they need.
+struct Centered: Arrangement {
+    func width(children: [Extent]) -> Extent { children.overlaid }
+    func placeX(in width: Double, children: [Extent]) -> [Segment] { children.align(in: width, .center) }
+    func height(at width: Double, children: [Extent]) -> Extent { children.overlaid }
+    func placeY(in height: Double, children: [Extent]) -> [Segment] { children.align(in: height, .center) }
+}
+
 extension UIElement {
     public func padding(_ insets: EdgeInsets) -> UIElement { UIElement(Border(insets), [self]) }
     public func padding(_ all: Double) -> UIElement { padding(EdgeInsets(all: all)) }
