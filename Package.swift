@@ -96,7 +96,8 @@ let package = Package(
                 .target(name: "CJynxWayland", condition: linuxOnly),
                 .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: wasiOnly),
                 .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: wasiOnly),
-            ]
+            ],
+            plugins: ["JynxShaders"]
         ),
 
         // UI: layouts of controls and text, driven by @Observable models. See its DESIGN.md.

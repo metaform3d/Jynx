@@ -29,6 +29,10 @@ Serve with `jynx host -b <demo>`.
 	- couldn't figure out how
 - [ ] Drag a row well to the side of the list and let go: the line disappears, and the row stays where it was
 
+### SpriteDemo
+
+- [ ] In a browser with WebGPU (the console says `drawing with WebGPU`), press Escape: the demo behind the menu is smoothly blurred
+
 ## Target: Linux
 
 Start with `jynx run -b <demo>`.

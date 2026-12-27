@@ -13,7 +13,7 @@ public struct ModalOptions: OptionSet, Sendable {
     public static let onDemand = ModalOptions(rawValue: 1 << 0)
     /// Dim what's behind with `AppContext.modalDimColor`.
     public static let fade = ModalOptions(rawValue: 1 << 1)
-    /// Blur what's behind (it's drawn offscreen and scaled down and up again each frame).
+    /// Blur what's behind (it's drawn offscreen and given a Gaussian blur each frame).
     public static let blur = ModalOptions(rawValue: 1 << 2)
 }
 
@@ -195,9 +195,12 @@ final class ModalBackdrop {
     private let gpu: GPUContext
     /// For passes the size of the app's frame: dims and the blurred composite.
     private lazy var frameCanvas = Canvas(gpu: gpu)
-    private var downCanvases: [Canvas] = []
+    /// For scaling the source down to half size.
+    private lazy var halfCanvas = Canvas(gpu: gpu)
     private var source: RenderTarget?
-    private var steps: [RenderTarget] = []
+    /// Half the size of `source`, rounded up.
+    private var halves: (blurred: RenderTarget, scratch: RenderTarget)?
+    private lazy var gaussian = GaussianBlur(gpu: gpu)
 
     init(gpu: GPUContext) { self.gpu = gpu }
 
@@ -215,34 +218,86 @@ final class ModalBackdrop {
         if let source, source.width == width, source.height == height { return source }
         let made = gpu.makeRenderTarget(width: width, height: height, label: "modal backdrop")
         source = made
-        steps = []
+        halves = nil
         return made
     }
 
     /// Draws `source` into `frame` sharp, then blurred over it at `amount` (0...1). The blur is
-    /// three halvings with linear filtering (a box filter 8 pixels across), scaled back up.
+    /// a Gaussian with a sigma of about 4 pixels. It's done at half size, which looks the same
+    /// (the blur leaves no finer detail) for a quarter of the pixels.
     func drawBlurred(_ source: RenderTarget, into frame: GPUFrame, amount: Double) {
-        if steps.isEmpty {
-            var w = source.width, h = source.height
-            for _ in 0..<3 {
-                w = max(1, w / 2); h = max(1, h / 2)
-                steps.append(gpu.makeRenderTarget(width: w, height: h, label: "modal blur"))
-            }
+        let (half, scratch) = halfTargets(for: source)
+        // Twice the half size: a pixel more than the source where that is odd. Scaling by exactly 2
+        // gives every pixel the same weight; the extra row or column repeats the source's edge.
+        let doubled = PixelRect(x: 0, y: 0, width: half.width * 2, height: half.height * 2)
+        frame.offscreen(half).renderPass(clear: Color(r: 0, g: 0, b: 0, a: 0)) { pass in
+            halfCanvas.drawImage(source.color, x: 0, y: 0, width: Double(half.width), height: Double(half.height), source: doubled)
+            halfCanvas.render(in: pass)
         }
-        while downCanvases.count < steps.count { downCanvases.append(Canvas(gpu: gpu)) }
-        var previous = source
-        for (step, canvas) in zip(steps, downCanvases) {
-            frame.offscreen(step).renderPass(clear: Color(r: 0, g: 0, b: 0, a: 0)) { pass in
-                canvas.drawImage(previous.color, x: 0, y: 0, width: Double(step.width), height: Double(step.height))
-                canvas.render(in: pass)
-            }
-            previous = step
-        }
-        let w = Double(frame.width), h = Double(frame.height)
+        gaussian.blur(half, using: scratch, in: frame)
         frame.renderPass(clear: nil) { pass in
-            if amount < 1 { frameCanvas.drawImage(source.color, x: 0, y: 0, width: w, height: h) }
-            frameCanvas.drawImage(previous.color, x: 0, y: 0, width: w, height: h, tint: .white.opacity(amount))
+            if amount < 1 {
+                frameCanvas.drawImage(source.color, x: 0, y: 0, width: Double(frame.width), height: Double(frame.height))
+            }
+            frameCanvas.drawImage(half.color, x: 0, y: 0, width: Double(doubled.width), height: Double(doubled.height),
+                                  tint: .white.opacity(amount))
             frameCanvas.render(in: pass)
+        }
+    }
+
+    private func halfTargets(for source: RenderTarget) -> (blurred: RenderTarget, scratch: RenderTarget) {
+        if let halves { return halves }
+        func make(_ label: String) -> RenderTarget {
+            gpu.makeRenderTarget(width: (source.width + 1) / 2, height: (source.height + 1) / 2, label: label)
+        }
+        let made = (blurred: make("modal blur"), scratch: make("modal blur scratch"))
+        halves = made
+        return made
+    }
+}
+
+/// Blurs a render target in place: see blur.wgsl.
+@MainActor
+final class GaussianBlur {
+    private let gpu: GPUContext
+    private let sampler: Sampler
+    private let horizontal: RenderPipeline
+    private let vertical: RenderPipeline
+    /// What the bind groups were made for.
+    private var targets: (image: RenderTarget, scratch: RenderTarget)?
+    private var groups: (image: BindGroup, scratch: BindGroup)?
+
+    init(gpu: GPUContext) {
+        self.gpu = gpu
+        sampler = gpu.makeSampler()
+        let module = gpu.makeShaderModule(.blur, label: "blur")
+        func pipeline(_ entry: String) -> RenderPipeline {
+            gpu.makeRenderPipeline(RenderPipelineDescriptor(
+                label: "blur", module: module, fragmentEntry: entry, colorFormat: gpu.surfaceFormat))
+        }
+        horizontal = pipeline("fs_horizontal")
+        vertical = pipeline("fs_vertical")
+    }
+
+    /// `scratch` must be the same size as `image`. Its contents are lost.
+    func blur(_ image: RenderTarget, using scratch: RenderTarget, in frame: GPUFrame) {
+        if targets?.image !== image || targets?.scratch !== scratch {
+            func group(_ pipeline: RenderPipeline, reading target: RenderTarget) -> BindGroup {
+                gpu.makeBindGroup(pipeline: pipeline, group: 0, entries: [.texture(0, target.color), .sampler(1, sampler)])
+            }
+            targets = (image, scratch)
+            groups = (group(horizontal, reading: image), group(vertical, reading: scratch))
+        }
+        guard let groups else { return }
+        draw(horizontal, groups.image, into: scratch, in: frame)
+        draw(vertical, groups.scratch, into: image, in: frame)
+    }
+
+    private func draw(_ pipeline: RenderPipeline, _ group: BindGroup, into target: RenderTarget, in frame: GPUFrame) {
+        frame.offscreen(target).renderPass(clear: Color(r: 0, g: 0, b: 0, a: 0)) { pass in
+            pass.setPipeline(pipeline)
+            pass.setBindGroup(0, group)
+            pass.draw(vertexCount: 3)
         }
     }
 }

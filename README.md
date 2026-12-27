@@ -455,7 +455,7 @@ context.showModalLayer("pause", [.onDemand, .fade, .blur]) { result in
     frames are drawn on demand. The earlier frame policy comes back when the modal closes.
     Paused time is left out of the app's `FrameTime`, so a game carries on where it stopped.
   - `.fade` dims what's behind with `context.modalDimColor` (black at 45%).
-  - `.blur` blurs it: it's drawn offscreen, scaled down 8x and back up.
+  - `.blur` blurs it: it's drawn offscreen and given a Gaussian blur (sigma about 4 pixels).
   - Both ease in over 0.15 s.
 - Results: `ModalResult` is `.ok`, `.cancel` or `.custom("name")`.
   - In a UI, `.dismiss(.cancel)` (an X) and `.dismiss(.ok)` (a check mark) close the modal
