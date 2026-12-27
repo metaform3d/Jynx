@@ -1,7 +1,11 @@
 // swift-tools-version:6.3
 import PackageDescription
 
-// wgpu-native is downloaded by Scripts/fetch-wgpu.sh (native builds only).
+// The Vercel project that `jynx vercel` uploads to. The examples share it, so each upload there
+// replaces the last.
+// vercel: uidemo.jynx
+
+// wgpu-native is downloaded by `jynx setup` or `jynx run -b` (native builds only).
 let wgpuLib = Context.packageDirectory + "/Vendor/wgpu-native/lib"
 let linuxOnly = TargetDependencyCondition.when(platforms: [.linux])
 let wasiOnly = TargetDependencyCondition.when(platforms: [.wasi])

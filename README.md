@@ -21,7 +21,7 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 | `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (a to-do list), `ControlsDemo`, `ListDemo`, `CalendarDemo` (smaller UIs), `AppViewDemo` (apps embedded in an adaptive UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`), `AudioDemo` (music and effects from `Assets/`, groups, a keyboard synth with an ADSR envelope). |
 | `Tests/` | Unit tests (`swift test`). |
 | `Web/index.html` | Page template for browser builds. |
-| `Scripts/` | Build, run and serve scripts. |
+| `Scripts/jynx` | The `jynx` command: builds, runs, serves and deploys the apps of any package that uses Jynx. |
 
 ## One-time setup
 
@@ -30,15 +30,52 @@ check it out next to Jynx (`../CommonCore`).
 
 ```bash
 sudo apt install libsdl3-dev binaryen brotli
-Scripts/fetch-wgpu.sh          # pinned wgpu-native into Vendor/ (checksum-verified)
+ln -s "$PWD/Scripts/jynx" ~/.local/bin/jynx    # puts the jynx command on your PATH
+jynx setup                     # pinned wgpu-native into Vendor/ (checksum-verified)
 # naga (WGSL -> GLSL for WebGL2), version matched to wgpu-native 29; needs Rust (rustup.rs):
 cargo install naga-cli --version 29.0.4 --locked
 ```
 
 naga is found on PATH, in `~/.cargo/bin`, or at `$JYNX_NAGA`. Native builds work without it
-(with a warning); `Scripts/build-web.sh` requires it.
+(with a warning); web builds require it.
 
 The WebAssembly Swift SDK must match the toolchain version exactly (`swift --version`, `swift sdk list`).
+
+## The jynx command
+
+`jynx` works on the package the current folder is in, whether that is Jynx itself or an app that
+depends on it, so apps need no scripts of their own.
+
+```bash
+jynx                           # list the package's apps (same as jynx info)
+jynx run -b UIDemo             # build and run natively
+jynx web -b UIDemo ListDemo    # build for the browser, into dist/<target>/
+jynx host -b UIDemo            # the same, then serve it on http://localhost:8080/
+jynx vercel -b UIDemo          # the same, then upload it to Vercel
+jynx web -b -r                 # every app of every Jynx package in this folder and below
+```
+
+- `-b` builds first. Without it, `run` and `web` use the last build, and `host` and `vercel` use
+  what is in `dist/`.
+- `-c debug` or `-c release` picks the build: `run` uses debug unless told, the others release.
+- `-r` works with `info`, `web` and `vercel`.
+- The target can be left out when the package has only one app.
+- `jynx run UIDemo -- <arguments>` passes arguments to the app.
+
+An app's package needs JavaScriptKit among its own dependencies to build for the web, because
+SwiftPM only offers a package the plugins of its direct dependencies. `jynx` says what to add.
+
+`jynx vercel -j my-project` uploads to that Vercel project. Without `-j`, the project comes from a
+comment in Package.swift:
+
+```swift
+// vercel: my-project
+.executableTarget(name: "MyApp", dependencies: [...]),
+```
+
+Inside a target, on its last line or on the line above it, the comment is for that target. Anywhere
+else, such as near the top of the file, it is for every target without one. Targets that share a
+project replace each other there, so they can only be uploaded one at a time.
 
 ## Shaders
 
@@ -156,7 +193,7 @@ Task { model.sheet = try await assets.image("ball-sheet.png") }  // or assets.da
 
 Natively they come from `$JYNX_ASSETS`, else an `assets` folder next to the executable (copy
 them there to ship), else the source's `Assets` folder (so `swift run` needs no setup). In the
-browser they are fetched from `assets/`, which `Scripts/build-web.sh` fills from the product's
+browser they are fetched from `assets/`, which `jynx web` fills from the product's
 `Assets` folder. Loading is `async` because the browser only fetches that way; keep loaded
 things in an `@Observable` model and the frame after loading draws them.
 
@@ -578,7 +615,7 @@ select a range. A finger scrolls what it is moved on.
 ## Native
 
 ```bash
-Scripts/run-native.sh HelloTriangle        # or: swift run HelloTriangle
+jynx run -b HelloTriangle                  # or: swift run HelloTriangle
 JYNX_FRAME_LIMIT=300 .build/debug/SpinningCube    # quit after 300 drawn frames, print fps
 JYNX_RUN_SECONDS=5 .build/debug/ClickCounter      # quit after 5 s, print frames drawn
 JYNX_CAPTURE=/tmp/frame.ppm .build/debug/CanvasDemo  # also save the first frame as an image
@@ -626,9 +663,10 @@ JYNX_DEV_MENU=1 .build/release/UIDemo                # force the menu on (0 forc
 ## Browser
 
 ```bash
-Scripts/build-web.sh HelloTriangle         # -> dist/HelloTriangle/, prints wasm size
-Scripts/serve-web.sh HelloTriangle         # http://localhost:8080/
-Scripts/run-web.sh HelloTriangle           # both: build, then serve ([release|debug] [port])
+jynx web -b HelloTriangle                  # -> dist/HelloTriangle/, prints wasm size
+jynx host HelloTriangle                    # http://localhost:8080/ (-p for another port)
+jynx host -b HelloTriangle                 # both: build, then serve
+jynx host -b -c debug HelloTriangle        # much quicker to build, much bigger to download
 ```
 
 Web builds use their own build folder (`.build/wasm`), so switching between native and web

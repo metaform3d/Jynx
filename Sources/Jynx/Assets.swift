@@ -20,7 +20,7 @@ import JavaScriptKit
 /// - Natively: `$JYNX_ASSETS` if set, else an `assets` folder next to the executable (where
 ///   a shipped build keeps them), else the `Assets` folder next to the source file that made
 ///   this `Assets` (so `swift run` works with no setup).
-/// - In the browser: `assets/` next to the page. `Scripts/build-web.sh` copies the product's
+/// - In the browser: `assets/` next to the page. `jynx web` copies the product's
 ///   `Assets` folder there.
 ///
 /// Loading is asynchronous because the browser only fetches files that way.

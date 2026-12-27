@@ -1,0 +1,635 @@
+#!/usr/bin/env python3
+"""Builds, runs, serves and deploys the apps of any Swift package that uses Jynx.
+
+usage: jynx <command> [options] [<targets>]
+
+  jynx info                    list the apps in this package (the default command)
+  jynx run    [-b] <target>    run an app natively
+  jynx web    [-b] <targets>   package apps for the browser, into dist/<target>/
+  jynx host   [-b] <target>    serve a packaged app on http://localhost:8080/
+  jynx vercel [-b] <targets>   upload packaged apps to Vercel
+  jynx setup                   download wgpu-native, which native builds need
+
+`jynx <command> -h` lists a command's options. The main ones:
+
+  -b, --build                  build first. Without it a command uses what was last built
+  -c, --config debug|release   which build to use. `run` uses debug unless told, the rest release
+  -r, --recursive              every Jynx package in this folder and below (info, web, vercel)
+
+The package is the one the current folder is in. A target can be left out when the package has
+only one app; with -r, leaving the targets out means all of them.
+
+The Vercel project is given with -j (--project), or by a comment in Package.swift:
+
+  // vercel: my-project
+
+Inside a target, on its last line or on the line above it, the comment is for that target.
+Anywhere else it is for every target that has none of its own.
+"""
+
+import argparse
+import functools
+import gzip
+import hashlib
+import http.server
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+
+# This Jynx checkout. resolve() follows the symlink that puts `jynx` on the PATH.
+JYNX_ROOT = Path(__file__).resolve().parent.parent
+
+WGPU_VERSION = "v29.0.1.1"
+WGPU_ASSET = "wgpu-linux-x86_64-release.zip"
+WGPU_SHA256 = "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a"
+
+# Swift imports _StringProcessing (regex support) into every module, and linking it costs about
+# 15% of the wasm (1 MB of code, plus Unicode name tables) even when nothing uses it. Turning the
+# implicit import off drops it. Code that needs it (String.contains("text"), Regex, split on a
+# String...) says `import _StringProcessing` and pays for it.
+WASM_SIZE_FLAGS = [
+    "-Xswiftc", "-Xfrontend",
+    "-Xswiftc", "-disable-implicit-string-processing-module-import",
+]
+
+
+class Problem(Exception):
+    """Something the user has to know about or fix. Shown without a stack trace."""
+
+
+def run(command, **options):
+    """Runs a program, showing its output. Stops with a Problem if it fails."""
+    command = [str(word) for word in command]
+    try:
+        status = subprocess.run(command, **options).returncode
+    except FileNotFoundError:
+        raise Problem(f"{command[0]} not found")
+    if status != 0:
+        raise Problem(f"{command[0]} failed (exit status {status})")
+
+
+def output_of(command, **options):
+    """Runs a program and returns what it printed."""
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, **options)
+    except FileNotFoundError:
+        raise Problem(f"{command[0]} not found")
+    if result.returncode != 0:
+        raise Problem(f"`{' '.join(command)}` failed:\n{result.stderr.strip()}")
+    return result.stdout
+
+
+# ---------------------------------------------------------------------------------------------
+# Packages and their targets
+
+
+@dataclass
+class Target:
+    """An app: an executable target that uses Jynx."""
+    package: "Package"
+    name: str
+    product: str              # what SwiftPM calls the program; nearly always the same as `name`
+    path: Path                # the folder with its sources
+    vercel_project: str | None
+
+    @property
+    def dist(self):
+        """The packaged web app, ready to serve."""
+        return self.package.root / "dist" / self.name
+
+    def web_build(self, config):
+        """The built wasm and its JavaScript, which `dist` is made from."""
+        return self.package.root / ".build" / "wasm" / "jynx" / config / self.name
+
+
+@dataclass
+class Package:
+    root: Path
+    name: str
+    targets: list[Target]
+    has_js_plugin: bool       # can run `swift package js`, which web builds need
+
+
+def load_package(root):
+    """Reads root/Package.swift. SwiftPM evaluates it, so any valid manifest works."""
+    manifest = json.loads(output_of(["swift", "package", "dump-package"], cwd=root))
+    vercel_default, vercel_by_target = vercel_projects((root / "Package.swift").read_text())
+
+    # An executable is its own product unless the manifest declares one that contains it.
+    product_of = {
+        target: product["name"]
+        for product in manifest["products"] if "executable" in product["type"]
+        for target in product["targets"]
+    }
+
+    package = Package(root, manifest["name"], [], False)
+    for target in manifest["targets"]:
+        name = target["name"]
+        if target["type"] == "executable" and uses_jynx(name, manifest):
+            package.targets.append(Target(
+                package=package,
+                name=name,
+                product=product_of.get(name, name),
+                path=root / (target.get("path") or f"Sources/{name}"),
+                vercel_project=vercel_by_target.get(name, vercel_default),
+            ))
+
+    # The `js` command comes from JavaScriptKit, and SwiftPM only offers a package the commands
+    # of its direct dependencies.
+    package.has_js_plugin = any(
+        details["identity"] == "javascriptkit"
+        for dependency in manifest["dependencies"]
+        for kind in dependency.values()
+        for details in kind
+    )
+    return package
+
+
+def uses_jynx(target_name, manifest):
+    """Whether a target depends on Jynx, directly or through other targets in its package."""
+    targets = {target["name"]: target for target in manifest["targets"]}
+    to_visit, visited = [target_name], set()
+    while to_visit:
+        name = to_visit.pop()
+        if name in visited:
+            continue
+        visited.add(name)
+        # A dependency looks like {"byName": ["Jynx", ...]}, or "target" or "product".
+        for dependency in targets[name]["dependencies"]:
+            for details in dependency.values():
+                if details[0] in ("Jynx", "JynxUI"):
+                    return True
+                if details[0] in targets:
+                    to_visit.append(details[0])
+    return False
+
+
+def vercel_projects(manifest_text):
+    """Finds the `// vercel: <project>` comments. Returns the package's project (or None), and
+    a dictionary of the projects given to single targets."""
+    # The parts of the text that matter: comments, strings, the start of a target, and brackets
+    # (to know where the target ends).
+    token = re.compile(r'''
+          (?P<comment> //[^\n]* | /\*.*?\*/ )
+        | (?P<string>  "(?:\\.|[^"\\\n])*" )
+        | (?P<target>  \.executableTarget\s*\( )
+        | (?P<open>    \( )
+        | (?P<close>   \) )
+        | (?P<newline> \n )
+        | (?P<other>   [^\s,] )
+    ''', re.VERBOSE | re.DOTALL)
+
+    default, by_target = None, {}
+    target = None    # the target we are inside, or that ended on this line
+    depth = 0        # how many brackets are open inside the target; 0 means outside
+    waiting = None   # a project from a comment outside any target: does a target come next?
+
+    for match in token.finditer(manifest_text):
+        kind, text = match.lastgroup, match.group()
+        if kind == "comment":
+            found = re.fullmatch(r"//\s*vercel:\s*(\S+)\s*", text)
+            if found and target:
+                by_target[target] = found[1]
+            elif found:
+                default = waiting or default
+                waiting = found[1]
+        elif kind == "newline":
+            if depth == 0:
+                target = None
+        elif kind == "target":
+            target = re.compile(r'\s*name:\s*"([^"]*)"').match(manifest_text, match.end())
+            target = target and target[1]
+            depth = 1
+            if waiting and target:
+                by_target[target] = waiting
+                waiting = None
+        else:
+            if waiting:  # something other than a target came next
+                default, waiting = waiting, None
+            if depth > 0 and kind == "open":
+                depth += 1
+            if depth > 0 and kind == "close":
+                depth -= 1
+    return waiting or default, by_target
+
+
+def current_package():
+    """The package the current folder is in."""
+    here = Path.cwd()
+    for folder in [here, *here.parents]:
+        if (folder / "Package.swift").is_file():
+            package = load_package(folder)
+            if not package.targets:
+                raise Problem(f"{folder} has no executable targets that use Jynx")
+            return package
+    raise Problem("no Package.swift here or in any folder above (-r looks in the folders below)")
+
+
+def packages_below():
+    """Every Jynx package in the current folder and the ones below it."""
+    packages = []
+    for folder, subfolders, files in os.walk(Path.cwd()):
+        subfolders[:] = sorted(
+            name for name in subfolders
+            if not name.startswith(".") and name not in ("dist", "node_modules")
+        )
+        manifest = Path(folder) / "Package.swift"
+        # Looking for the word first saves asking SwiftPM about packages that have no Jynx in them.
+        if "Package.swift" in files and "Jynx" in manifest.read_text():
+            try:
+                package = load_package(Path(folder))
+            except Problem as problem:
+                print(f"Skipping {folder}: {problem}", file=sys.stderr)
+                continue
+            if package.targets:
+                packages.append(package)
+    if not packages:
+        raise Problem("no Jynx packages in this folder or below")
+    return packages
+
+
+def one_target(name):
+    """The target called `name`, or the package's only one if `name` is None."""
+    package = current_package()
+    names = ", ".join(target.name for target in package.targets)
+    if name is None:
+        if len(package.targets) > 1:
+            raise Problem(f"which target? {package.name} has {names}")
+        return package.targets[0]
+    for target in package.targets:
+        if target.name == name:
+            return target
+    raise Problem(f"{package.name} has no app called {name}. It has {names}")
+
+
+def chosen_targets(options):
+    """The targets that a command which takes several should work on."""
+    if not options.recursive:
+        # dict.fromkeys drops names given twice.
+        return [one_target(name) for name in dict.fromkeys(options.targets) or [None]]
+    targets = [target for package in packages_below() for target in package.targets]
+    if options.targets:
+        missing = set(options.targets) - {target.name for target in targets}
+        if missing:
+            raise Problem(f"no app called {', '.join(sorted(missing))} in this folder or below")
+        targets = [target for target in targets if target.name in options.targets]
+    return targets
+
+
+def for_each(targets, action):
+    """Does `action` to every target, going on past failures and listing them at the end."""
+    failed = []
+    for target in targets:
+        if len(targets) > 1:
+            print(f"\n=== {target.name}")
+        try:
+            action(target)
+        except Problem as problem:
+            if len(targets) == 1:
+                raise
+            print(f"jynx: {problem}", file=sys.stderr)
+            failed.append(target.name)
+    if failed:
+        raise Problem(f"{len(failed)} of {len(targets)} failed: {', '.join(failed)}")
+
+
+# ---------------------------------------------------------------------------------------------
+# Building
+
+
+def fetch_wgpu():
+    """Downloads the pinned wgpu-native into Jynx's Vendor folder, unless it is there already.
+    Returns whether it had to."""
+    folder = JYNX_ROOT / "Vendor" / "wgpu-native"
+    version_file = folder / "VERSION"
+    if version_file.is_file() and version_file.read_text().strip() == WGPU_VERSION:
+        return False
+
+    print(f"Downloading wgpu-native {WGPU_VERSION}...")
+    url = f"https://github.com/gfx-rs/wgpu-native/releases/download/{WGPU_VERSION}/{WGPU_ASSET}"
+    with tempfile.TemporaryDirectory() as temporary:
+        archive = Path(temporary) / WGPU_ASSET
+        try:
+            with urllib.request.urlopen(url) as response:
+                archive.write_bytes(response.read())
+        except OSError as error:
+            raise Problem(f"could not download {url}: {error}")
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != WGPU_SHA256:
+            raise Problem(f"{url} has the wrong checksum")
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        with zipfile.ZipFile(archive) as contents:
+            contents.extractall(folder)
+    version_file.write_text(WGPU_VERSION + "\n")
+    print(f"Installed in {folder}")
+    return True
+
+
+def build_native(target, config):
+    fetch_wgpu()
+    run(["swift", "build", "-c", config, "--product", target.product], cwd=target.package.root)
+
+
+def wasm_sdk():
+    """The WebAssembly Swift SDK's name. Its version must match the toolchain's exactly."""
+    if "JYNX_WASM_SDK" in os.environ:
+        return os.environ["JYNX_WASM_SDK"]
+    sdks = [name for name in output_of(["swift", "sdk", "list"]).split() if name.endswith("_wasm")]
+    if not sdks:
+        raise Problem("no WebAssembly Swift SDK is installed (see `swift sdk list`)")
+    return sdks[-1]
+
+
+def check_naga():
+    """naga translates WGSL shaders to GLSL for WebGL2. JynxShaders looks in the same places."""
+    in_cargo = Path.home() / ".cargo" / "bin" / "naga"
+    if not (os.environ.get("JYNX_NAGA") or shutil.which("naga") or in_cargo.is_file()):
+        raise Problem("naga not found: install it with "
+                      "`cargo install naga-cli --version 29.0.4 --locked`")
+
+
+def check_js_plugin(package):
+    if not package.has_js_plugin:
+        manifest = (JYNX_ROOT / "Package.swift").read_text()
+        line = re.search(r'\.package\(url: "[^"]*/JavaScriptKit"[^)]*\)', manifest)[0]
+        raise Problem(f"web builds need this in the dependencies of "
+                      f"{package.root / 'Package.swift'}:\n  {line},")
+
+
+def build_web(target, config):
+    """Compiles to WebAssembly, and makes the result as small as it will go."""
+    check_naga()
+    check_js_plugin(target.package)
+
+    # Native and web builds have separate folders: in a shared one, each clears the other's work.
+    scratch = target.package.root / ".build" / "wasm"
+    run(["swift", "package", "--scratch-path", scratch, "--swift-sdk", wasm_sdk(),
+         *WASM_SIZE_FLAGS, "js", "--product", target.product, "--use-cdn", "-c", config],
+        cwd=target.package.root)
+
+    # The plugin puts every product in the same folder, so take a copy. It only gets its final
+    # name when it is finished, so that a failure here can't leave half a build to be packaged.
+    build = target.web_build(config)
+    unfinished = build.with_name(build.name + ".unfinished")
+    shutil.rmtree(unfinished, ignore_errors=True)
+    shutil.copytree(scratch / "plugins" / "PackageToJS" / "outputs" / "Package", unfinished)
+    if config == "release":
+        shrink(wasm_file(unfinished))
+    shutil.rmtree(build, ignore_errors=True)
+    unfinished.rename(build)
+
+
+def wasm_file(folder):
+    return next(folder.glob("*.wasm"))
+
+
+def shrink(wasm):
+    """Optimizes a wasm file for size, and puts compressed copies next to it."""
+    # The plugin has run wasm-opt -Os; -Oz run to a fixed point takes off about 2% more.
+    if shutil.which("wasm-opt"):
+        print("Optimizing for size...")
+        smaller = wasm.with_name(wasm.name + ".opt")
+        run(["wasm-opt", "-Oz", "--converge", wasm, "-o", smaller])
+        smaller.replace(wasm)
+    else:
+        print("wasm-opt not found: skipping the extra size pass (apt: binaryen)")
+
+    # For servers that can send them (Content-Encoding: br / gzip).
+    Path(f"{wasm}.gz").write_bytes(gzip.compress(wasm.read_bytes(), 9))
+    if shutil.which("brotli"):
+        run(["brotli", "-f", "-q", "11", "-k", wasm])
+    else:
+        print("brotli not found: no .br copy (apt: brotli)")
+
+
+def package_web(target, config):
+    """Puts together dist/<target>: the web build, the page that loads it, and the assets."""
+    build = target.web_build(config)
+    if not build.is_dir():
+        raise Problem(f"{target.name} has no {config} build for the web. Use -b to build it")
+
+    shutil.rmtree(target.dist, ignore_errors=True)
+    shutil.copytree(build, target.dist / "Package")
+
+    # A package can have its own page. Otherwise it gets Jynx's, titled with the target's name.
+    page = target.package.root / "Web" / "index.html"
+    if not page.is_file():
+        page = JYNX_ROOT / "Web" / "index.html"
+    html = page.read_text().replace("<title>Jynx</title>", f"<title>{target.name}</title>")
+    (target.dist / "index.html").write_text(html)
+
+    # `Assets` fetches from assets/ in the browser.
+    if (target.path / "Assets").is_dir():
+        shutil.copytree(target.path / "Assets", target.dist / "assets")
+
+    wasm = wasm_file(target.dist / "Package")
+    sizes = f"wasm {megabytes(wasm)}"
+    brotli = Path(f"{wasm}.br")
+    if brotli.is_file():
+        sizes += f", brotli {megabytes(brotli)}"
+    print(f"Packaged {target.name} ({config}): {sizes}")
+    print(f"Output: {target.dist}")
+
+
+def megabytes(file):
+    return f"{file.stat().st_size / 1048576:.2f} MB"
+
+
+def build_and_package(target, options):
+    build_web(target, options.config)
+    package_web(target, options.config)
+
+
+def check_packaged(target):
+    if not (target.dist / "index.html").is_file():
+        raise Problem(f"{target.name} is not packaged for the web. Use -b to build it")
+
+
+# ---------------------------------------------------------------------------------------------
+# Commands
+
+
+def info_command(options):
+    packages = packages_below() if options.recursive else [current_package()]
+    for package in packages:
+        print(f"{package.name}  ({package.root})")
+        name_width = max(len(target.name) for target in package.targets)
+        paths = [str(target.path.relative_to(package.root)) for target in package.targets]
+        path_width = max(len(path) for path in paths)
+        for target, path in zip(package.targets, paths):
+            vercel = f"vercel: {target.vercel_project}" if target.vercel_project else ""
+            print(f"  {target.name:{name_width}}  {path:{path_width}}  {vercel}".rstrip())
+
+
+def run_command(options):
+    target = one_target(options.target)
+    if options.build:
+        build_native(target, options.config)
+    folder = output_of(["swift", "build", "-c", options.config, "--show-bin-path"],
+                       cwd=target.package.root).strip()
+    program = Path(folder) / target.product
+    if not program.is_file():
+        raise Problem(f"{target.name} has no native {options.config} build. Use -b to build it")
+    # The app takes this process's place, so Ctrl-C and the exit status are the app's own.
+    os.execv(program, [str(program), *options.arguments])
+
+
+def web_command(options):
+    if options.build:
+        for_each(chosen_targets(options), lambda target: build_and_package(target, options))
+    else:
+        for_each(chosen_targets(options), lambda target: package_web(target, options.config))
+
+
+def host_command(options):
+    target = one_target(options.target)
+    if options.build:
+        build_and_package(target, options)
+    check_packaged(target)
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=target.dist)
+    try:
+        # WebGPU needs localhost or https.
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", options.port), handler)
+    except OSError as error:
+        raise Problem(f"can't use port {options.port}: {error.strerror}. Choose another with -p")
+    print(f"Serving {target.name} on http://localhost:{options.port}/  (Ctrl-C stops)")
+    server.serve_forever()
+
+
+def vercel_command(options):
+    targets = chosen_targets(options)
+    if options.project:
+        for target in targets:
+            target.vercel_project = options.project
+
+    by_project = {}
+    for target in targets:
+        by_project.setdefault(target.vercel_project, []).append(target)
+
+    # Leave out targets that can't be uploaded. With -r that is expected; otherwise the user
+    # asked for these targets, so it is an error.
+    ready, reasons = [], []
+    for project, sharing in by_project.items():
+        names = ", ".join(target.name for target in sharing)
+        if project is None:
+            reasons.append(f"no Vercel project for {names}. Name one with -j, or in Package.swift "
+                           "with a comment: // vercel: <project>")
+        elif len(sharing) > 1:
+            reasons.append(f"{names} share the Vercel project {project}, where each upload "
+                           "replaces the last. Upload one of them by name")
+        else:
+            ready += sharing
+    if reasons and not options.recursive:
+        raise Problem("\n".join(reasons))
+    for reason in reasons:
+        print(f"Skipping: {reason}", file=sys.stderr)
+    if not ready:
+        raise Problem("nothing to upload")
+
+    def upload(target):
+        if options.build:
+            build_and_package(target, options)
+        check_packaged(target)
+        print(f"Uploading {target.name} to {target.vercel_project}...")
+        run(["vercel", "--project", target.vercel_project, "--prod"], cwd=target.dist)
+
+    for_each(ready, upload)
+
+
+def setup_command(options):
+    if not fetch_wgpu():
+        print(f"wgpu-native {WGPU_VERSION} is already there")
+
+
+def parse_arguments(words):
+    parser = argparse.ArgumentParser(
+        prog="jynx", usage=argparse.SUPPRESS, description=__doc__, add_help=False,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    def add(name, action, help):
+        command = commands.add_parser(name, description=help, allow_abbrev=False)
+        command.set_defaults(action=action)
+        return command
+
+    def add_build_options(command, default):
+        command.add_argument("-b", "--build", action="store_true", help="build first")
+        command.add_argument("-c", "--config", choices=["debug", "release"],
+                             help=f"which build to use (default: {default})")
+        command.set_defaults(default_config=default)
+
+    def add_recursive(command):
+        command.add_argument("-r", "--recursive", action="store_true",
+                             help="every Jynx package in this folder and below")
+
+    info = add("info", info_command, "List the apps in this package.")
+    add_recursive(info)
+
+    native = add("run", run_command, "Run an app natively. Words after -- are passed to the app.")
+    add_build_options(native, "debug")
+    native.add_argument("target", nargs="?")
+
+    web = add("web", web_command, "Package apps for the browser, into dist/<target>/.")
+    add_build_options(web, "release")
+    add_recursive(web)
+    web.add_argument("targets", nargs="*")
+
+    host = add("host", host_command, "Serve a packaged app on this computer.")
+    add_build_options(host, "release")
+    host.add_argument("-p", "--port", type=int, default=8080, help="(default: 8080)")
+    host.add_argument("target", nargs="?")
+
+    vercel = add("vercel", vercel_command, "Upload packaged apps to their Vercel projects.")
+    add_build_options(vercel, "release")
+    add_recursive(vercel)
+    vercel.add_argument("-j", "--project",
+                        help="the Vercel project to use, instead of the one in Package.swift")
+    vercel.add_argument("targets", nargs="*")
+
+    add("setup", setup_command, "Download wgpu-native, which native builds need.")
+
+    # `jynx` alone, or with only options, is `jynx info`.
+    if not words or words[0].startswith("-"):
+        words = ["info", *words]
+    # Everything after -- is for the app that `run` starts.
+    arguments = []
+    if words[0] == "run" and "--" in words:
+        split = words.index("--")
+        words, arguments = words[:split], words[split + 1:]
+
+    options = parser.parse_args(words)
+    options.arguments = arguments
+    if options.command in ("host", "vercel") and options.config and not options.build:
+        parser.error(f"{options.command} uses whatever was last packaged, so -c needs -b")
+    if "default_config" in options:
+        options.config = options.config or options.default_config
+    return options
+
+
+def main():
+    # Keep our messages in order with those of the programs we run, even into a file or a pipe.
+    sys.stdout.reconfigure(line_buffering=True)
+    words = sys.argv[1:]
+    if words and words[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return
+    options = parse_arguments(words)
+    try:
+        options.action(options)
+    except Problem as problem:
+        sys.exit(f"jynx: {problem}")
+    except KeyboardInterrupt:
+        print()
+        sys.exit(130)
+
+
+if __name__ == "__main__":
+    main()

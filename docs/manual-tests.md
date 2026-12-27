@@ -6,7 +6,7 @@ when it passes. When it fails, say what happened under it. Add a line when a cha
 
 ## Target: iPhone/Safari
 
-Upload with `Scripts/vercel-make <demo>`. Each upload replaces the last.
+Upload with `jynx vercel -b <demo>`. Each upload replaces the last.
 
 ### UIDemo
 
@@ -21,7 +21,7 @@ Upload with `Scripts/vercel-make <demo>`. Each upload replaces the last.
 
 ## Target: Desktop browser
 
-Serve with `Scripts/run-web.sh <demo>`.
+Serve with `jynx host -b <demo>`.
 
 ### UIDemo
 
@@ -31,7 +31,7 @@ Serve with `Scripts/run-web.sh <demo>`.
 
 ## Target: Linux
 
-Start with `Scripts/run-native.sh <demo>`.
+Start with `jynx run -b <demo>`.
 
 ### AppViewDemo
 
