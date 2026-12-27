@@ -68,6 +68,18 @@ private final class StyledModel {
         #expect(layout.root.children[0].rect == Rect(x: 0, y: 0, width: 50, height: 60))
     }
 
+    @Test func aLayoutFollowsTheDeviceWhenTouchIsSwitched() {
+        defer { OnScreenKeyboard.isLikely = false }
+        let layout = arranged(.vStack(alignment: .start, [box(10, 10).tag(.tall)]))
+        #expect(layout.root.children[0].rect.height == 44)
+        OnScreenKeyboard.isLikely = true
+        arrange(layout)
+        #expect(layout.root.children[0].rect.height == 60)
+        OnScreenKeyboard.isLikely = false
+        arrange(layout)
+        #expect(layout.root.children[0].rect.height == 44)
+    }
+
     @Test func aStretchedButtonHasItsTitleInTheMiddle() {
         let row = arranged(.vStack(alignment: .stretch, [.button("OK") { _ in }, .button("Longer") { _ in }.frame(width: 200)])).root
         let button = row.children[0], title = button.children[0]

@@ -37,3 +37,8 @@ Start with `Scripts/run-native.sh <demo>`.
 
 - [ ] Click the cube, then press Tab until the keyboard has gone through the counter's buttons: it goes on to the sidebar
 - [ ] Drag the window from wide to narrow: the cube goes on turning, and the counter keeps its count
+
+### UIDemo
+
+- [ ] In the tray menu pick a phone size, then drag the list up with the mouse: it scrolls as with a finger
+- [ ] Set Is Touch to Disabled at a phone size, then drag the list with the mouse: it doesn't scroll

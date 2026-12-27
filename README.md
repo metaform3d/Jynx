@@ -605,7 +605,16 @@ Debug builds put a Jynx icon in the system tray. Its **Window size** submenu hol
 
 Picking a device snaps the window to that size and stops resizing; the title shows the device.
 Going back to Free restores the last free size, and maximizes the window again if it was
-maximized. The menu is native only. On GNOME you need the AppIndicator extension to see the tray.
+maximized.
+
+The **Is Touch** submenu says whether the app runs as on a device used with a finger: JynxUI's
+controls take their touch sizes (`addForTouch`), dragging with the mouse scrolls as a finger does, and
+`OnScreenKeyboard.isLikely` is true.
+
+- **Auto**: on while the window has a phone or tablet size, off when it is Free.
+- **Enabled** and **Disabled**: on or off, whatever the window size.
+
+It takes effect at once. The menu is native only. On GNOME you need the AppIndicator extension to see the tray.
 
 ```bash
 JYNX_DEVICE="iPhone SE" .build/debug/UIDemo          # start at a preset

@@ -26,7 +26,11 @@ extension TodoList: ListModel {
 final class TodoModel {
     let tasks = TodoList()
     /// For fingers rather than a mouse. A sheet finds this out by itself; here it can be switched.
-    var isTouch = OnScreenKeyboard.isLikely
+    var isTouch: Bool {
+        get { touchChoice ?? OnScreenKeyboard.isLikely }
+        set { touchChoice = newValue }
+    }
+    private var touchChoice: Bool?
     private var added = 0
 
     init() {

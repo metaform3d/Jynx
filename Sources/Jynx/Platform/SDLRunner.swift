@@ -127,16 +127,17 @@ enum PlatformRunner {
                 dx: Double(event.wheel.x * flip) * step, dy: Double(-event.wheel.y * flip) * step)))
         case SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP:
             guard WaylandMouse.isReal(event.button) else { break }
+            let isPrimary = event.button.button == 1  // SDL_BUTTON_LEFT
             let pointer = PointerEvent(
                 x: Double(event.button.x) * scale, y: Double(event.button.y) * scale,
-                button: pointerButton(Int(event.button.button)), isTouch: event.button.which == touchMouse)
+                button: pointerButton(Int(event.button.button)), isTouch: isFinger(event.button.which, isPrimary: isPrimary))
             send(event.type == SDL_EVENT_MOUSE_BUTTON_DOWN.rawValue ? .pointerDown(pointer) : .pointerUp(pointer))
         case SDL_EVENT_MOUSE_MOTION:
             guard WaylandMouse.isReal(event.motion) else { break }
             let pressed = event.motion.state & 1 != 0 || WaylandMouse.isPrimaryHeld  // SDL_BUTTON_LMASK
             send(.pointerMove(PointerEvent(
                 x: Double(event.motion.x) * scale, y: Double(event.motion.y) * scale,
-                button: pressed ? .primary : .none, isTouch: event.motion.which == touchMouse)))
+                button: pressed ? .primary : .none, isTouch: isFinger(event.motion.which, isPrimary: pressed))))
         case SDL_EVENT_KEY_DOWN:
             send(.keyDown(key(scancode: event.key.scancode.rawValue)))
             if let command = editCommand(event.key) { send(.edit(command)) }
@@ -150,6 +151,12 @@ enum PlatformRunner {
 
     /// SDL_TOUCH_MOUSEID: a finger, which SDL also reports as a mouse.
     private static let touchMouse = ~SDL_MouseID(0)
+
+    /// Whether a press or drag counts as a finger's. While the developer menu has touch on, the
+    /// mouse's primary button does too, so that a drag scrolls as it would on the device.
+    private static func isFinger(_ mouse: SDL_MouseID, isPrimary: Bool) -> Bool {
+        mouse == touchMouse || (isPrimary && OnScreenKeyboard.isLikely)
+    }
 
     /// Ctrl with X, C or V: the key that types the letter, wherever the keyboard layout has it.
     private static func editCommand(_ event: SDL_KeyboardEvent) -> EditCommand? {

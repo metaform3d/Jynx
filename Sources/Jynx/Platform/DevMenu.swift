@@ -61,11 +61,18 @@ struct DeviceSize {
 /// restores the size (and maximized state) the window had before. "Browser toolbars" takes off
 /// the height the device's browser covers, for the space a web page really gets.
 ///
+/// Is Touch: whether the app runs as on a device used with a finger. "Auto" follows the window
+/// size: on for a device, off for Free. The others hold whatever the size.
+///
 /// Created in debug builds; `JYNX_DEV_MENU=1` or `0` turns it on or off in any build.
 /// `JYNX_DEVICE="iPhone SE"` (a preset's name, optionally followed by `,landscape` and/or
 /// `,browser`) starts at that size.
 @MainActor
 final class DevMenu {
+    private enum TouchMode: String, CaseIterable {
+        case auto = "Auto", enabled = "Enabled", disabled = "Disabled"
+    }
+
     private let window: OpaquePointer
     private let title: String
     private let tray: OpaquePointer
@@ -73,6 +80,7 @@ final class DevMenu {
     private var deviceEntries: [OpaquePointer] = []
     private var landscapeEntry: OpaquePointer?
     private var browserEntry: OpaquePointer?
+    private var touchEntries: [(mode: TouchMode, entry: OpaquePointer)] = []
     /// Kept alive while their entries exist (the C callbacks hold unretained pointers).
     private var actions: [MenuAction] = []
 
@@ -80,6 +88,7 @@ final class DevMenu {
     private var device: Int?
     private var landscape = false
     private var browserToolbars = false
+    private var touchMode = TouchMode.auto
     /// The window as it was when it last left Free.
     private var freeSize: (width: Int32, height: Int32)?
     private var freeMaximized = false
@@ -142,6 +151,13 @@ final class DevMenu {
         _ = SDL_InsertTrayEntryAt(sizes, -1, nil, UInt32(SDL_TRAYENTRY_BUTTON))
         landscapeEntry = addCheckbox(sizes, "Landscape") { $0.setLandscape(!$0.landscape) }
         browserEntry = addCheckbox(sizes, "Browser toolbars (approximate)") { $0.setBrowserToolbars(!$0.browserToolbars) }
+
+        let touchEntry = SDL_InsertTrayEntryAt(menu, -1, "Is Touch", UInt32(SDL_TRAYENTRY_SUBMENU))
+        let touchModes = SDL_CreateTraySubmenu(touchEntry)
+        for mode in TouchMode.allCases {
+            let entry = addCheckbox(touchModes, mode.rawValue) { $0.setTouchMode(mode) }
+            if let entry { touchEntries.append((mode, entry)) }
+        }
         updateChecks()
     }
 
@@ -158,7 +174,7 @@ final class DevMenu {
         return entry
     }
 
-    /// The menu acts like radio buttons: exactly one size is checked.
+    /// Each submenu acts like radio buttons: exactly one size and one touch mode are checked.
     private func updateChecks() {
         SDL_SetTrayEntryChecked(freeEntry, device == nil)
         for (i, entry) in deviceEntries.enumerated() { SDL_SetTrayEntryChecked(entry, device == i) }
@@ -166,6 +182,23 @@ final class DevMenu {
         SDL_SetTrayEntryEnabled(landscapeEntry, device != nil)
         SDL_SetTrayEntryChecked(browserEntry, browserToolbars)
         SDL_SetTrayEntryEnabled(browserEntry, device != nil)
+        for (mode, entry) in touchEntries { SDL_SetTrayEntryChecked(entry, mode == touchMode) }
+    }
+
+    // MARK: Touch
+
+    private func setTouchMode(_ mode: TouchMode) {
+        touchMode = mode
+        applyTouch()
+        updateChecks()
+    }
+
+    private func applyTouch() {
+        OnScreenKeyboard.isLikely = switch touchMode {
+        case .auto: device != nil  // every preset is a phone or tablet
+        case .enabled: true
+        case .disabled: false
+        }
     }
 
     // MARK: Window
@@ -203,6 +236,7 @@ final class DevMenu {
     }
 
     private func apply() {
+        applyTouch()
         if let device {
             let size = DeviceSize.presets[device]
             let (w, h) = size.size(landscape: landscape, browserToolbars: browserToolbars)
