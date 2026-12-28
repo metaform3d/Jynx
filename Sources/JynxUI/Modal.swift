@@ -66,3 +66,9 @@ final class ModalLayoutLayer: Layer {
     func endTextInput() { layer.endTextInput() }
     func textFields(in geometry: LayerGeometry) -> [RealTextField] { layer.textFields(in: geometry) }
 }
+
+extension ModalLayoutLayer: FileDropRelay {
+    func fileDropSite(for drag: FileDrag, in geometry: LayerGeometry) -> FileDropSite? {
+        layer.fileDropSite(for: drag, in: geometry)
+    }
+}

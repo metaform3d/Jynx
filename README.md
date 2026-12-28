@@ -197,6 +197,44 @@ browser they are fetched from `assets/`, which `jynx web` fills from the product
 `Assets` folder. Loading is `async` because the browser only fetches that way; keep loaded
 things in an `@Observable` model and the frame after loading draws them.
 
+### Dropping files
+
+An app or a layer takes files dropped on it by also being a `FileDropTarget`:
+
+```swift
+extension Viewer: FileDropTarget {
+    var droppableFiles: [FileType] { [.image, FileType(extensions: ["obj"])] }
+
+    // The rest is optional, except filesDropped.
+    func canDropFiles(at drag: FileDrag) -> Bool { board.contains(x: drag.x, y: drag.y) }
+    func fileDragChanged(_ drag: FileDrag?) { model.isDropPending = drag != nil }  // to show where they'd go
+
+    func filesDropped(_ files: [DroppedFile], at drag: FileDrag) {
+        Task { model.picture = try? await files[0].image(context.gpu) }  // or data(), text(), sound()
+    }
+    func filesRefused(_ files: [DroppedFile]) { model.message = "\(files[0].name) isn't a picture" }
+}
+```
+
+Positions are in the target's own coordinates. A drag goes through layers that don't take it to
+those below, and to the app last. It also reaches targets inside groups, UIs and embedded apps.
+A modal keeps it from everything under it. CanvasDemo takes images.
+
+What differs between the platforms:
+
+| | Native (Linux) | Browser |
+|---|---|---|
+| Known during the drag | only the position | also how many files, and their MIME types (`FileDrag.mimeTypes`); Safari may say nothing |
+| Wrong type | looks droppable, then `filesRefused` | refused during the drag, by the pointer, if the type is known |
+| `canDropFiles` says no | no feedback from the app, but the pointer doesn't show it | the pointer shows it |
+| `DroppedFile.path` | the file's path | nil: browsers don't tell |
+| Dragged text | looks like files until it is dropped, then ignored | ignored |
+
+File names are never known before the drop. Folders are refused on both. `data()` reads the whole
+file into memory, which in the browser is limited by wasm's 4 GB at most, so check `size` first.
+A drop doesn't count as a click for the browser's rule that sound needs one first. Phones have
+nothing to drag files from, so give them another way to pick a file.
+
 ## Sound
 
 `context.audio` (the process-wide `Audio.shared`) plays sounds and tones:
@@ -337,6 +375,8 @@ Each app routes its input like this:
   `.edit(.paste(text))`, routed like text, after the key's own `keyDown`. Text fields handle
   them. Anything else with a selection answers cut and copy with `Clipboard.write(text)`
   (browsers allow that only while handling input).
+- **Dragged files**: to the top layer under them (as for the pointer) that takes them: see
+  "Dropping files".
 - **On-screen keyboard**: while the focused layer reports somewhere it takes text
   (`Layer.textInputArea(in:)`, as a UI does for a focused text field), a phone or
   tablet browser shows its keyboard. An app that edits text itself sets

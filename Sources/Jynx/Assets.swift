@@ -115,15 +115,23 @@ private func fetchBytes(_ url: String, name: String) async throws -> [UInt8] {
             throw AssetError.unreadable(name, "HTTP \(Int(response.status.number ?? 0)) for \(url)")
         }
         let buffer = try await awaitPromise(response.arrayBuffer())
-        let array = JSTypedArray<UInt8>(unsafelyWrapping: JSObject.global.Uint8Array.function!.new(buffer))
-        return array.withUnsafeBytes { Array($0) }
+        return bytes(ofBuffer: buffer)
     } catch let error as JSException {
         throw AssetError.unreadable(name, "\(error.thrownValue)")
     }
 }
+
+/// A copy of a JavaScript `ArrayBuffer`.
+func bytes(ofBuffer buffer: JSValue) -> [UInt8] {
+    let array = JSTypedArray<UInt8>(unsafelyWrapping: JSObject.global.Uint8Array.function!.new(buffer))
+    return array.withUnsafeBytes { Array($0) }
+}
 #else
-/// The whole file, or nil if it can't be opened.
-private func readFile(_ path: String) -> [UInt8]? {
+/// The whole file, or nil if it can't be opened or isn't an ordinary file (a folder can be opened,
+/// and claims an absurd size).
+func readFile(_ path: String) -> [UInt8]? {
+    var info = stat()
+    guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
     guard let file = fopen(path, "rb") else { return nil }
     defer { fclose(file) }
     guard fseek(file, 0, SEEK_END) == 0 else { return nil }

@@ -131,6 +131,12 @@ public final class GroupLayer: Layer {
     }
 }
 
+extension GroupLayer: FileDropRelay {
+    package func fileDropSite(for drag: FileDrag, in geometry: LayerGeometry) -> FileDropSite? {
+        placed(geometry).fileDropSite(for: drag)
+    }
+}
+
 extension GroupLayer: LayerContainer {
     func geometry(of layer: any Layer, in geometry: LayerGeometry) -> LayerGeometry? {
         placed(geometry).geometry(of: layer)

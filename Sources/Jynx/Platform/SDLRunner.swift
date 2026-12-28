@@ -143,11 +143,30 @@ enum PlatformRunner {
             if let command = editCommand(event.key) { send(.edit(command)) }
         case SDL_EVENT_KEY_UP:
             send(.keyUp(key(scancode: event.key.scancode.rawValue)))
+        // A drag over the window: begin, positions, then at a drop its files, and always complete.
+        // Nothing says what is being dragged (it may even be text), and there is no way to refuse it.
+        case SDL_EVENT_DROP_BEGIN:
+            droppedPaths = []
+        case SDL_EVENT_DROP_POSITION:
+            context.fileDrops.move(FileDrag(x: Double(event.drop.x) * scale, y: Double(event.drop.y) * scale))
+        case SDL_EVENT_DROP_FILE:
+            if let path = event.drop.data { droppedPaths.append(String(cString: path)) }
+        case SDL_EVENT_DROP_COMPLETE:
+            let files = droppedPaths.map { DroppedFile(path: $0) }
+            droppedPaths = []
+            if files.isEmpty {
+                context.fileDrops.leave()  // left the window, or it was text
+            } else {
+                context.fileDrops.drop(files, at: FileDrag(x: Double(event.drop.x) * scale, y: Double(event.drop.y) * scale))
+            }
         default:
             break  // includes the executor's wake event: its only job is to end the wait
         }
         return true
     }
+
+    /// The files of the drop being delivered: each comes in an event of its own.
+    private static var droppedPaths: [String] = []
 
     /// SDL_TOUCH_MOUSEID: a finger, which SDL also reports as a mouse.
     private static let touchMouse = ~SDL_MouseID(0)

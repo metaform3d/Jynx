@@ -58,3 +58,9 @@ private final class ClearLayer: Layer {
     func hitTest(x: Double, y: Double) -> Bool { false }
     var drawing: DrawStrategy { .nothing }
 }
+
+extension LayoutLayer: FileDropRelay {
+    func fileDropSite(for drag: FileDrag, in geometry: LayerGeometry) -> FileDropSite? {
+        group.fileDropSite(for: drag, in: geometry)
+    }
+}

@@ -48,6 +48,19 @@ final class RecordingLayer: PlaceableLayer {
         #expect(layer.log == ["down", "up"])
     }
 
+    @Test func filesCanBeDroppedOnlyOnEnabledLayers() {
+        let model = TestModel()
+        let layer = DropLayer()
+        let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { model.hasCount }, focus: KeyboardFocus())
+        let drag = FileDrag(x: 10, y: 10)
+        model.count = 1
+        #expect(host.fileDropSite(for: drag, in: geometry) == nil)  // not shown
+        host.show(true)
+        #expect(host.fileDropSite(for: drag, in: geometry) != nil)
+        model.count = 0
+        #expect(host.fileDropSite(for: drag, in: geometry) == nil)
+    }
+
     @Test func aPressCanBeCancelled() {
         let layer = RecordingLayer()
         let host = HostLayer(layer, modelID: { ObjectIdentifier(layer) }, isEnabled: { true }, focus: KeyboardFocus())
@@ -101,4 +114,12 @@ final class RecordingLayer: PlaceableLayer {
 final class Current {
     var model: TestModel
     init(_ model: TestModel) { self.model = model }
+}
+
+@MainActor
+private final class DropLayer: PlaceableLayer, FileDropTarget {
+    var placement = LayerPlacement.fill
+    var drawing: DrawStrategy { .nothing }
+    var droppableFiles: [FileType] { [.any] }
+    func filesDropped(_ files: [DroppedFile], at drag: FileDrag) {}
 }

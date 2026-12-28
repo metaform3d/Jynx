@@ -223,6 +223,27 @@ final class WebLoop<A: App> {
             guard let text = e.clipboardData.object?.getData?("text/plain").string, !text.isEmpty else { return }
             if send(.edit(.paste(text))) { _ = e.preventDefault() }  // or it would go into the text input too
         }
+        // Files dragged over the canvas. On the window, as the browser's own text fields may be over it.
+        // Without preventDefault() the browser would leave the app to show a dropped file, so that is
+        // called even when nothing takes the files. "none" tells the user, and stops the drop.
+        for type in ["dragenter", "dragover"] {
+            listen(JSObject.global, type, passive: false) { [self] e in
+                guard let drag = fileDrag(e) else { return context.fileDrops.leave() }
+                _ = e.preventDefault()
+                let isTaken = context.fileDrops.move(drag)
+                e.dataTransfer.object?.dropEffect = .string(isTaken ? "copy" : "none")
+            }
+        }
+        listen(JSObject.global, "dragleave") { [self] e in
+            // Also comes when going from one element to another. Then there is a `relatedTarget`.
+            if e.relatedTarget.object == nil { context.fileDrops.leave() }
+        }
+        listen(JSObject.global, "drop", passive: false) { [self] e in
+            guard let drag = fileDrag(e) else { return context.fileDrops.leave() }
+            _ = e.preventDefault()
+            context.fileDrops.drop(Self.droppedFiles(e), at: drag)
+            syncTextInput()
+        }
         listen(JSObject.global, "blur") { [self] _ in
             leavePage()
             send(.focusLost)
@@ -270,6 +291,31 @@ final class WebLoop<A: App> {
         let used = root.handle(event)
         syncTextInput()
         return used
+    }
+
+    /// The files a DOM drag event has over the canvas, or nil if it has none, or is elsewhere on the page.
+    private func fileDrag(_ e: JSValue) -> FileDrag? {
+        guard let transfer = e.dataTransfer.object, transfer.types.includes("Files").boolean == true else { return nil }
+        let box = gpu.canvas.getBoundingClientRect!()
+        let x = (e.clientX.number ?? 0) - (box.left.number ?? 0), y = (e.clientY.number ?? 0) - (box.top.number ?? 0)
+        guard x >= 0, y >= 0, x < box.width.number ?? 0, y < box.height.number ?? 0 else { return nil }
+        let types = Self.fileItems(transfer).map { $0.type.string ?? "" }
+        let ratio = JSObject.global.devicePixelRatio.number ?? 1
+        return FileDrag(x: x * ratio, y: y * ratio, mimeTypes: types.isEmpty ? nil : types)  // Safari lists none until the drop
+    }
+
+    private static func fileItems(_ transfer: JSObject) -> [JSObject] {
+        guard let items = transfer.items.object else { return [] }
+        return (0..<Int(items.length.number ?? 0)).compactMap { items[$0].object }.filter { $0.kind.string == "file" }
+    }
+
+    /// Can only be asked during the `drop` event. The files can be read later.
+    private static func droppedFiles(_ e: JSValue) -> [DroppedFile] {
+        guard let transfer = e.dataTransfer.object else { return [] }
+        return fileItems(transfer).compactMap { item in
+            let isFolder = item.webkitGetAsEntry?().object?.isDirectory.boolean == true
+            return item.getAsFile!().object.map { DroppedFile($0, isFolder: isFolder) }
+        }
     }
 
     /// Ctrl or Cmd with X or C: the key that types the letter, or the one in its place on a

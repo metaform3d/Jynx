@@ -33,9 +33,20 @@ Serve with `jynx host -b <demo>`.
 
 - [ ] In a browser with WebGPU (the console says `drawing with WebGPU`), press Escape: the demo behind the menu is smoothly blurred
 
+### CanvasDemo
+
+- [ ] In Firefox, drag a PNG from the file manager over the page: a blue frame shows, and dropping it changes the picture
+- [ ] In Firefox, drag a text file over the page: the pointer says it can't be dropped, and letting go doesn't leave the page
+
 ## Target: Linux
 
 Start with `jynx run -b <demo>`.
+
+### CanvasDemo
+
+- [ ] Drag a PNG from the file manager over the window and out again: a blue frame shows only while it is over the window
+- [ ] Drop a PNG on the window: it replaces the picture
+- [ ] Drop a text file on the window: a message says it isn't an image
 
 ### AppViewDemo
 

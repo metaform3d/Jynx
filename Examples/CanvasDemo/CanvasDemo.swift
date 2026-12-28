@@ -5,9 +5,24 @@ import Observation
 final class DemoModel {
     var hoveredCard: Int?
     var clicks = 0
+    /// The picture shown: drop a file to change it.
+    var image: GPUTexture?
+    /// Files are being dragged over the app.
+    var isDropPending = false
+    var dropMessage = "Drop a PNG or JPEG file anywhere"
+
+    func load(_ file: DroppedFile, _ gpu: GPUContext) async {
+        do {
+            image = try await file.image(gpu)
+            dropMessage = file.name
+        } catch {
+            dropMessage = "\(error)"
+        }
+    }
 }
 
 /// Jynx2D tour: shapes, strokes, paths, text, an image, clipping and transforms.
+/// Dropping an image file replaces the picture.
 /// On-demand frames: hovering and clicking cards redraws; Space spins the badge (an animation).
 @main
 struct CanvasDemo: App {
@@ -22,7 +37,6 @@ struct CanvasDemo: App {
     let context: AppContext
     let frames: FrameScheduler
     let canvas: Canvas
-    let image: GPUTexture
     let model = DemoModel()
     var spin: AnimationToken?
     var angle = 0.0
@@ -31,7 +45,7 @@ struct CanvasDemo: App {
         self.context = context
         frames = context.frames
         canvas = Canvas(gpu: context.gpu)
-        image = Self.makeImage(canvas)
+        model.image = Self.makeImage(canvas)
     }
 
     /// Canvas units -> pixels: fit the design size into the app's area, centred.
@@ -103,9 +117,13 @@ struct CanvasDemo: App {
         c.stroke(arc, color: Color(hex: 0xF25F5C), lineWidth: 5, cap: .square)
 
         // Image: scaled, tinted, and a cut-out of it.
-        c.drawImage(image, x: 760, y: 230, width: 80, height: 80)
-        c.drawImage(image, x: 850, y: 230, width: 70, height: 70, tint: Color.white.opacity(0.5))
-        c.drawImage(image, x: 850, y: 305, width: 30, height: 30, source: PixelRect(x: 16, y: 16, width: 32, height: 32))
+        if let image = model.image {
+            let quarter = PixelRect(x: image.width / 4, y: image.height / 4, width: image.width / 2, height: image.height / 2)
+            c.drawImage(image, x: 760, y: 230, width: 80, height: 80)
+            c.drawImage(image, x: 850, y: 230, width: 70, height: 70, tint: Color.white.opacity(0.5))
+            c.drawImage(image, x: 850, y: 305, width: 30, height: 30, source: quarter)
+        }
+        c.fillText(model.dropMessage, x: 920, y: 352, size: 12, color: muted, align: .right)
 
         // Text sizes, alignment, and accented characters.
         var y = 370.0
@@ -148,6 +166,11 @@ struct CanvasDemo: App {
             c.fillText(hovered ? "Clicks so far: \(model.clicks)" : "Hover or click me", x: rect.x + 18, y: rect.y + 58, size: 13, color: muted)
         }
 
+        if model.isDropPending {
+            c.fillRoundedRect(x: 0, y: 0, width: Self.designWidth, height: Self.designHeight, radius: 18, color: accent.opacity(0.12))
+            c.strokeRoundedRect(x: 3, y: 3, width: Self.designWidth - 6, height: Self.designHeight - 6, radius: 16, color: accent, lineWidth: 6)
+        }
+
         frame.renderPass(clear: Color(hex: 0xDDE1E7)) { pass in
             c.render(in: pass)
         }
@@ -181,5 +204,22 @@ struct CanvasDemo: App {
             }
         }
         return canvas.makeImage(width: size, height: size, rgba: pixels, label: "demo image")
+    }
+}
+
+extension CanvasDemo: FileDropTarget {
+    var droppableFiles: [FileType] { [.image] }
+
+    func fileDragChanged(_ drag: FileDrag?) {
+        let isPending = drag != nil
+        if model.isDropPending != isPending { model.isDropPending = isPending }
+    }
+
+    func filesDropped(_ files: [DroppedFile], at drag: FileDrag) {
+        Task { [model, gpu = context.gpu] in await model.load(files[0], gpu) }
+    }
+
+    func filesRefused(_ files: [DroppedFile]) {
+        model.dropMessage = "\(files[0].name) isn't a PNG or JPEG"
     }
 }

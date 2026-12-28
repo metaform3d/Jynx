@@ -41,3 +41,9 @@ extension UIElement {
         }
     }
 }
+
+extension AppPlaceLayer: FileDropRelay {
+    func fileDropSite(for drag: FileDrag, in geometry: LayerGeometry) -> FileDropSite? {
+        view.fileDropSite(for: drag, in: geometry)
+    }
+}

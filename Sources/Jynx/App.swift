@@ -23,6 +23,8 @@ public final class AppContext {
 
     let router = LayerRouter()
     let modals = ModalStack()
+    /// Files dragged over the window. Only used in the top-level app: it finds the targets in embedded ones.
+    private(set) lazy var fileDrops = FileDropTracker(router)
 
     init(gpu: GPUContext, frames: FrameScheduler, width: Int, height: Int) {
         self.gpu = gpu
@@ -93,6 +95,8 @@ public final class AppContext {
 ///
 /// Layers added with `context.addLayer` (a UI, for example) get input, updates and
 /// drawing automatically: the app doesn't pass anything on.
+///
+/// Files can be dropped on it if it is also a `FileDropTarget`.
 ///
 /// `App` adds the initializer the window uses. Conform to `AppContent` alone for something
 /// made with other arguments and shown with `AppView(in: context) { Thing(context: $0, ...) }`.
@@ -243,6 +247,18 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
         return withAppBusy { app.handle(event) }
     }
 
+    /// The app, if it is a `FileDropTarget` that takes `drag`.
+    fileprivate func fileDropSite(for drag: FileDrag) -> FileDropSite? {
+        guard let target = app as? any FileDropTarget, target.mightTake(drag) else { return nil }
+        return FileDropSite(id: ObjectIdentifier(self), drag: drag) { [self] body in
+            withAppBusy {
+                guard var target = app as? any FileDropTarget else { return }
+                body(&target)
+                if let changed = target as? A { app = changed }
+            }
+        }
+    }
+
     /// Runs `body` (a call into the app), then delivers events that arrived meanwhile.
     private func withAppBusy<R>(_ body: () -> R) -> R {
         appIsBusy = true
@@ -272,12 +288,13 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
 
 /// The app itself, as the bottom layer of its own router.
 @MainActor
-private final class AppBase<A: AppContent>: Layer, PassDrawing {
+private final class AppBase<A: AppContent>: Layer, PassDrawing, FileDropRelay {
     unowned let owner: AppLayer<A>
     init(owner: AppLayer<A>) { self.owner = owner }
     var acceptsFocus: Bool { true }  // the app gets the keys no layer above it uses
     func handle(_ event: InputEvent) -> Bool { owner.handleInApp(event) }
     func draw(_ target: PassDrawContext) { owner.drawApp(target.frame) }
+    func fileDropSite(for drag: FileDrag, in geometry: LayerGeometry) -> FileDropSite? { owner.fileDropSite(for: drag) }
     func textInputArea(in geometry: LayerGeometry) -> Rect? { owner.context.textInputArea }
 }
 

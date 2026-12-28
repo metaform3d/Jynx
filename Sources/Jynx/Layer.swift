@@ -23,6 +23,7 @@ import JynxGPU
 ///   (the app takes whatever no layer does). The target gets `pointerEnter` / `pointerExit` as the pointer comes and goes.
 ///   A press captures the pointer for its target until the last button is released.
 /// - Scrolling: top-down among those under the pointer (as for the pointer), until one uses it.
+/// - Dragged files: top-down in the same way, until a `FileDropTarget` takes them.
 /// - Keys and text: to the focused layer, then to those below it, until one uses them. A key's
 ///   release goes to whoever took its press. Clicking a layer focuses it; before any click, the
 ///   top layer is focused. Focus changes arrive as `focusGained` / `focusLost`.
@@ -337,6 +338,17 @@ class LayerStack {
     /// The top layer taking the pointer at (x, y), in `area`'s pixels.
     private func hit(x: Double, y: Double, _ geometries: [ObjectIdentifier: LayerGeometry]) -> (any Layer)? {
         pointerCandidates.last { takesPointer($0, x: x, y: y, geometries) }
+    }
+
+    /// The top target at `drag` (in `area`'s pixels) that takes it.
+    func fileDropSite(for drag: FileDrag) -> FileDropSite? {
+        let geometries = geometries()
+        for layer in pointerCandidates.reversed() where takesPointer(layer, x: drag.x, y: drag.y, geometries) {
+            if let site = FileDropSite.find(in: layer, for: drag, geometries[ObjectIdentifier(layer)] ?? LayerGeometry(rect: area)) {
+                return site
+            }
+        }
+        return nil
     }
 
     /// The text fields in the layers that can get the pointer.

@@ -103,3 +103,9 @@ final class HostLayer: Layer {
     var clipsToRect: Bool { layer.clipsToRect }
     func update(_ time: FrameTime) { layer.update(time) }
 }
+
+extension HostLayer: FileDropRelay {
+    func fileDropSite(for drag: FileDrag, in geometry: LayerGeometry) -> FileDropSite? {
+        isShown && isEnabled() ? FileDropSite.find(in: layer, for: drag, geometry) : nil
+    }
+}

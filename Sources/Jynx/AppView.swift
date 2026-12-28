@@ -139,6 +139,13 @@ public final class AppView: Layer, PassDrawing {
     }
 }
 
+extension AppView: FileDropRelay {
+    package func fileDropSite(for drag: FileDrag, in geometry: LayerGeometry) -> FileDropSite? {
+        let inApp = FileDrag(x: drag.x - geometry.rect.x, y: drag.y - geometry.rect.y, mimeTypes: drag.mimeTypes)
+        return embedded?.context.router.fileDropSite(for: inApp)
+    }
+}
+
 extension Rect {
     fileprivate func moved(by corner: Rect) -> Rect { Rect(x: x + corner.x, y: y + corner.y, width: width, height: height) }
 }
