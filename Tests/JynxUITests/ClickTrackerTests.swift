@@ -65,13 +65,21 @@ import Testing
         #expect(click.isPressed)
         let released = send(.keyUp(.space), .keyDown(.space), .focusLost, .keyUp(.space))
         #expect(released == [true, false, false, false])  // leaving cancels it
-        let enter = send(.keyDown(.enter), .keyDown(.enter), .keyUp(.enter), .keyDown(.enter))
+        let enter = send(.keyDown(.enter), .keyDown(.enter, isRepeat: true), .keyUp(.enter), .keyDown(.enter))
         #expect(enter == [true, false, false, true])  // held down, it clicks once
+    }
+
+    /// Such as the Enter that opened the modal the button is in.
+    @Test func aKeyHeldSinceBeforeDoesNotClick() {
+        var click = ClickTracker()
+        let clicked = [.keyDown(.enter, isRepeat: true), .keyDown(.space, isRepeat: true), .keyUp(.space)]
+            .map { click.handle($0, in: bounds) }
+        #expect(clicked == [false, false, false])
     }
 
     @Test func numpadEnterClicksLikeEnter() {
         var click = ClickTracker()
-        let events: [InputEvent] = [.keyDown(.numpadEnter), .keyDown(.numpadEnter), .keyUp(.numpadEnter), .keyDown(.numpadEnter)]
+        let events: [InputEvent] = [.keyDown(.numpadEnter), .keyDown(.numpadEnter, isRepeat: true), .keyUp(.numpadEnter), .keyDown(.numpadEnter)]
         let clicked = events.map { click.handle($0, in: bounds) }
         #expect(clicked == [true, false, false, true])
         #expect(events.allSatisfy(ClickTracker.uses))

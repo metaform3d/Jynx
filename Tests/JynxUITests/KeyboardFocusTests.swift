@@ -18,7 +18,7 @@ final class FocusLayer: PlaceableLayer {
         switch event {
         case .focusGained: log.append("gained")
         case .focusLost: log.append("lost")
-        case .keyDown(.space): log.append("space"); return true
+        case .keyDown(.space, _): log.append("space"); return true
         case .pointerDown: return true
         case .pointerExit: log.append("exit")
         default: break

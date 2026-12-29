@@ -176,7 +176,7 @@ struct Cube: AppContent {
             dragFrom = nil
         case .pointerEnter: hovered = true
         case .pointerExit: hovered = false
-        case .keyDown(.space): paused.toggle()
+        case .keyDown(.space, let isRepeat): if !isRepeat { paused.toggle() }
         case .focusLost: dragFrom = nil
         default: return false
         }
@@ -276,7 +276,7 @@ struct Sketch: AppContent {
             drawing = false
         case .scroll(let s):
             model.brush = min(max(model.brush - s.dy / context.displayScale / 20, 1), 24)
-        case .keyDown(Key.letter("C")):
+        case .keyDown(Key.letter("C"), _):
             model.strokes = []
         case .focusGained:
             model.focused = true

@@ -140,7 +140,7 @@ enum PlatformRunner {
                 x: Double(event.motion.x) * scale, y: Double(event.motion.y) * scale,
                 button: pressed ? .primary : .none, isTouch: isFinger(event.motion.which, isPrimary: pressed))))
         case SDL_EVENT_KEY_DOWN:
-            send(.keyDown(key(scancode: event.key.scancode.rawValue)))
+            send(.keyDown(key(scancode: event.key.scancode.rawValue), isRepeat: event.key.repeat))
             if let command = editCommand(event.key) { send(.edit(command)) }
         case SDL_EVENT_KEY_UP:
             send(.keyUp(key(scancode: event.key.scancode.rawValue)))

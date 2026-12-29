@@ -114,13 +114,13 @@ final class KeyboardFocus {
             _ = current?.sendKeyboard(event)
             updateRing()
             return true
-        case .keyDown(.escape) where cancelDrag(): return true
-        case .keyDown(.shiftLeft), .keyDown(.shiftRight): isShiftDown = true
+        case .keyDown(.escape, _) where cancelDrag(): return true
+        case .keyDown(.shiftLeft, _), .keyDown(.shiftRight, _): isShiftDown = true
         case .keyUp(.shiftLeft), .keyUp(.shiftRight): isShiftDown = false
         default: break
         }
         if let current, current.isShown, current.sendKeyboard(event) { return true }
-        guard case .keyDown(let key) = event else { return false }
+        guard case .keyDown(let key, _) = event else { return false }
         if let current, current.isShown, let use = passOn(key, current) {
             successor = use.successor
             return true

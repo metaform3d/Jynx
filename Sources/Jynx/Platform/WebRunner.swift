@@ -195,7 +195,7 @@ final class WebLoop<A: App> {
             // In the text input, typing and Backspace reach the app through it (see WebTextInput).
             let inTextInput = textInput.map { e.target.object == $0.element } ?? false
             if inTextInput && key == "Backspace" { return }
-            send(.keyDown(Key(code: code)))
+            send(.keyDown(Key(code: code), isRepeat: e.repeat.boolean == true))
             if let command = Self.cutOrCopy(e) {
                 // If the app has no use for it, the browser may.
                 if send(.edit(command)) { _ = e.preventDefault() }

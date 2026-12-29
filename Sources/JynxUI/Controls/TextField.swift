@@ -105,7 +105,7 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
         case .pointerExit:
             press = nil
             return false
-        case .keyDown(let key):
+        case .keyDown(let key, _):
             if key == .shiftLeft || key == .shiftRight { isShiftDown = true }
             isFresh = false
             if key == .enter || key == .numpadEnter {

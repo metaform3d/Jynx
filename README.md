@@ -385,9 +385,11 @@ Each app routes its input like this:
   for its target until the last button is released, so drags keep going outside it.
 - **Scrolling**: to the top layer under the pointer (as for the pointer) that uses it.
 - **Keys and text**: to the focused layer, then the ones below it, until one uses them. A key's
-  release goes to whoever took its press. Clicking a layer focuses it; before any click, the top
-  layer has focus. Layers hear `focusGained` / `focusLost`, also when the window loses focus.
-  Forget held keys on `focusLost`.
+  release goes to whoever took its press. While it is held, `keyDown` comes again and again
+  with `isRepeat` true: `case .keyDown(.space, isRepeat: false)` matches only the press itself.
+  Clicking a layer focuses it; before any click, the top layer has focus. Layers hear
+  `focusGained` / `focusLost`, also when the window loses focus. Forget held keys on
+  `focusLost`, or let Jynx follow them: see "Held keys".
 - **Cut, copy, paste**: Ctrl (or Cmd) with X, C or V arrives as `.edit(.cut)`, `.edit(.copy)` or
   `.edit(.paste(text))`, routed like text, after the key's own `keyDown`. Text fields handle
   them. Anything else with a selection answers cut and copy with `Clipboard.write(text)`
@@ -402,6 +404,34 @@ Each app routes its input like this:
 Positions always arrive in the receiver's own coordinates: pixels from the app's top-left corner
 for the app, the layer's own coordinates for layers (below), which for a control in a UI are
 points from its top-left corner.
+
+### Held keys
+
+For controls that act for as long as a key is down, ask the context to follow the keys, and read
+which are held in `update`. Several keys make an `OptionSet` that the app defines:
+
+```swift
+struct Controls: OptionSet {
+    let rawValue: Int
+    static let left = Controls(rawValue: 1), right = Controls(rawValue: 2), fire = Controls(rawValue: 4)
+}
+
+init(context: AppContext) {
+    controls = context.keyOptions([.arrowLeft: Controls.left, .arrowRight: .right, .space: .fire])
+    shift = context.keyState(.shiftLeft, .shiftRight)  // any of these
+}
+
+mutating func update(_ time: FrameTime) {
+    if controls.current.contains(.left) { x -= (shift.isDown ? 500 : 200) * time.delta }
+}
+```
+
+- They follow the keys for as long as the app keeps them, and are `@Observable`: an `.onDemand`
+  app that reads one in `draw` is drawn again when it changes.
+- The app counts as using those keys. `handle` still gets their events, but can return false.
+- Keys used by a layer above, such as a text field, aren't held as far as the app is concerned.
+  Nothing is while a modal layer is shown or the app doesn't have the keyboard.
+- A quick tap can fall between two frames. For something done once per press, use `keyDown` with `isRepeat: false`.
 
 ### Placing layers
 

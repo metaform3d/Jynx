@@ -31,8 +31,8 @@ public final class ChoiceLayer<Model: AnyObject & Observable, Value: Equatable>:
         case .pointerDown(let p) where p.button == .primary: pressed = button(at: p)
         case .pointerMove(let p): hovered = button(at: p)
         case .pointerExit: hovered = nil
-        case .keyDown(.arrowLeft): return step(by: -1)
-        case .keyDown(.arrowRight): return step(by: 1)
+        case .keyDown(.arrowLeft, _): return step(by: -1)
+        case .keyDown(.arrowRight, _): return step(by: 1)
         case .pointerDown, .pointerUp: break
         default: return false
         }

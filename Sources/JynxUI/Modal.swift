@@ -46,7 +46,7 @@ final class ModalLayoutLayer: Layer {
         switch event {
         case .focusLost where !app.isShownAsModal(self):
             focus.reset()
-        case .keyDown(.escape) where !isUsed:
+        case .keyDown(.escape, isRepeat: false) where !isUsed:
             app.dismissModalLayer(.cancel)
             return true
         default:

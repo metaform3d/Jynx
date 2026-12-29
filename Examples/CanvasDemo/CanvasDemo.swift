@@ -68,7 +68,8 @@ struct CanvasDemo: App {
         case .pointerExit:
             model.hoveredCard = nil
             return true
-        case .keyDown(.space):
+        case .keyDown(.space, let isRepeat):
+            guard !isRepeat else { return true }
             if spin == nil { spin = frames.beginAnimation() } else { spin = nil }
             return true
         default:

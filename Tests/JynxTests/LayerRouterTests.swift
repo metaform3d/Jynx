@@ -29,7 +29,7 @@ final class StubLayer: Layer {
         case .pointerMove(let p): log.append("move \(Int(p.x))")
         case .pointerDown(let p): log.append("down \(Int(p.x)),\(Int(p.y))")
         case .pointerUp: log.append("up")
-        case .keyDown(let k): log.append("keyDown \(k)"); return takesKeys
+        case .keyDown(let k, _): log.append("keyDown \(k)"); return takesKeys
         case .keyUp(let k): log.append("keyUp \(k)"); return takesKeys
         case .focusGained: log.append("focus")
         case .focusLost: log.append("blur")

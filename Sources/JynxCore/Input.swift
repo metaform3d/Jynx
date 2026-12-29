@@ -12,7 +12,9 @@ public enum InputEvent: Sendable {
     case pointerEnter(PointerEvent)
     /// The pointer left the receiver, or is now over something in front of it.
     case pointerExit
-    case keyDown(Key)
+    /// A key went down, or is being held: then it comes again and again, with `isRepeat` true.
+    /// Repeats go to whoever has the keyboard now, who may not have had the first.
+    case keyDown(Key, isRepeat: Bool = false)
     case keyUp(Key)
     /// Typed text (after keyboard layout and dead keys), separate from `keyDown`.
     case text(String)

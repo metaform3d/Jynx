@@ -46,9 +46,9 @@ public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, C
         case .pointerExit:
             isPressed = false
             isHovered = false
-        case .keyDown(.arrowLeft), .keyDown(.arrowDown):
+        case .keyDown(.arrowLeft, _), .keyDown(.arrowDown, _):
             set(value.get() - keyStep)
-        case .keyDown(.arrowRight), .keyDown(.arrowUp):
+        case .keyDown(.arrowRight, _), .keyDown(.arrowUp, _):
             set(value.get() + keyStep)
         case .pointerDown, .pointerUp:
             break

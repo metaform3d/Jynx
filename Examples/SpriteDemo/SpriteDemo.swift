@@ -163,7 +163,7 @@ struct SpriteDemo: App {
     }
 
     mutating func handle(_ event: InputEvent) -> Bool {
-        guard case .keyDown(.escape) = event else { return false }
+        guard case .keyDown(.escape, isRepeat: false) = event else { return false }
         Self.showPauseMenu(context, settings: settings)
         return true
     }

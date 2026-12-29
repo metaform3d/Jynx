@@ -197,9 +197,9 @@ struct AudioDemo: App {
 
     mutating func handle(_ event: InputEvent) -> Bool {
         switch event {
-        case .keyDown(let key):
+        case .keyDown(let key, let isRepeat):
             guard let semitones = Self.keys[key.code] else { return false }
-            if model.held[key.code] == nil {  // not a repeat of a key already down
+            if !isRepeat {
                 let note = SoundPlayer(Tone(model.waveform, note: semitones - 9), in: model.synth, volume: 0.25,
                                        envelope: model.envelope)
                 note.play()

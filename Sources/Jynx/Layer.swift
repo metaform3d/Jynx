@@ -122,7 +122,12 @@ class LayerStack {
     private weak var chosenFocus: (any Layer)?
     /// The layer last sent `focusGained` (and not yet `focusLost`).
     private weak var told: (any Layer)?
-    private var keyTargets: [Key: any Layer] = [:]
+    /// Who took the press of each key held now.
+    private var keyTargets: [Key: any Layer] = [:] { didSet { syncKeyWatchers() } }
+    /// Told which keys the base holds, for as long as someone else keeps them.
+    private var keyWatchers: [WeakKeyWatcher] = []
+
+    private struct WeakKeyWatcher { weak var watcher: (any KeyWatcher)? }
 
     init(isActive: Bool) {
         self.isActive = isActive
@@ -236,15 +241,24 @@ class LayerStack {
             }
             return false
 
-        case .keyDown(let key):
-            for layer in keyChain() where send(event, to: layer) {
-                keyTargets[key] = layer
-                return true
+        case .keyDown(let key, _):
+            for layer in keyChain() {
+                if layer === base, isWatched(key) {
+                    keyTargets[key] = layer  // first, so that it already counts as held in the app's `handle`
+                    _ = send(event, to: layer)
+                    return true
+                }
+                if send(event, to: layer) {
+                    keyTargets[key] = layer
+                    return true
+                }
             }
             return false
 
         case .keyUp(let key):
-            if let taker = keyTargets.removeValue(forKey: key) { return send(event, to: taker) }
+            if let taker = keyTargets.removeValue(forKey: key) {
+                return send(event, to: taker) || taker === base && isWatched(key)
+            }
             return keyChain().contains { send(event, to: $0) }
 
         case .text, .edit:
@@ -261,6 +275,24 @@ class LayerStack {
             syncFocus()
             return true
         }
+    }
+
+    /// Keeps `watcher` told which keys the base holds. It counts as using the keys watched.
+    func watchKeys(_ watcher: any KeyWatcher) {
+        keyWatchers.removeAll { $0.watcher == nil }
+        keyWatchers.append(WeakKeyWatcher(watcher: watcher))
+        syncKeyWatchers()
+    }
+
+    private func isWatched(_ key: Key) -> Bool {
+        keyWatchers.contains { $0.watcher?.watches(key) == true }
+    }
+
+    /// Nothing is held while a modal has the keyboard; what still is counts again after it.
+    private func syncKeyWatchers() {
+        guard !keyWatchers.isEmpty else { return }
+        let held = exclusiveLayer == nil ? Set(keyTargets.filter { $0.value === base }.keys) : []
+        for entry in keyWatchers { entry.watcher?.update(held: held) }
     }
 
     /// Whether some layer takes the pointer at (x, y), in `area`'s pixels.
@@ -391,6 +423,7 @@ class LayerStack {
 
     /// Tells layers when the focus (or the stack's activity) changes.
     fileprivate func syncFocus() {
+        syncKeyWatchers()
         let target = isActive ? focused : nil
         guard target !== told else { return }
         let old = told

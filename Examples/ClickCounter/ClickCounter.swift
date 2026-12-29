@@ -67,9 +67,9 @@ struct ClickCounter: App {
             model.count = min(model.count + 1, Self.maxSquares)
         case .pointerDown(let pointer) where pointer.button == .secondary:
             model.count = max(model.count - 1, 0)
-        case .keyDown(.backspace):
+        case .keyDown(.backspace, _):
             model.count = 0
-        case .keyDown(.space) where pulse == nil:
+        case .keyDown(.space, _) where pulse == nil:
             pulse = (frames.beginAnimation(), nil)
         default:
             return false
