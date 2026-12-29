@@ -135,7 +135,7 @@ public final class AppView: Layer, PassDrawing {
             isChanged = true
         }
         guard isChanged || context.frames.needsFrame else { return }
-        embedded.renderFrame(into: frame.offscreen(target!), time: clock.tick(now: time.elapsed))
+        embedded.renderFrame(into: frame.offscreen(target!), time: clock.tick(now: time.elapsed, isContinuous: context.frames.isContinuing))
     }
 }
 

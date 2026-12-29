@@ -20,13 +20,20 @@ public enum FramePolicy: Sendable {
 @MainActor
 public final class FrameScheduler {
     public var policy: FramePolicy {
-        didSet { if policy == .continuous { wake() } }
+        didSet {
+            if policy == .continuous { wake() }
+            if !isRunning { isContinuing = false }
+        }
     }
 
     private var requested = true  // the first frame
     /// How many frames have been started.
     public private(set) var frameCount = 0
     private var animations = 0
+    /// Whether frames have been due all the time since the last one, so that the time since then is
+    /// an ordinary step from frame to frame (see `FrameTime.isContinuous`).
+    public private(set) var isContinuing = false
+    private var isRunning: Bool { policy == .continuous || animations > 0 }
     public private(set) weak var parent: FrameScheduler?
     private var children: [WeakScheduler] = []
     /// The parent's frame that the app was last drawn in.
@@ -36,7 +43,11 @@ public final class FrameScheduler {
     public var isShown: Bool { parent.map { $0.frameCount == shownFrame } ?? true }
 
     /// For what draws an embedded app: says that it is in the frame the parent is drawing now.
-    public func shownInParent() { shownFrame = parent?.frameCount }
+    public func shownInParent() {
+        guard let parent, shownFrame != parent.frameCount else { return }
+        if shownFrame != parent.frameCount - 1 { isContinuing = false }  // it was out of sight
+        shownFrame = parent.frameCount
+    }
 
     /// Set by the platform runner: called when a frame becomes needed, so a loop waiting
     /// for events (native) or with no animation frame scheduled (browser) can start one.
@@ -57,7 +68,7 @@ public final class FrameScheduler {
 
     /// Whether this scheduler itself (not counting children) wants a frame.
     public var needsOwnFrame: Bool {
-        policy == .continuous || animations > 0 || requested
+        isRunning || requested
     }
 
     /// Number of animation tokens currently held.
@@ -84,8 +95,19 @@ public final class FrameScheduler {
         frameCount += 1
     }
 
+    /// Called when a frame has been updated and drawn.
+    public func frameDidRender() { isContinuing = isRunning }
+
+    /// Called by the platform runner when frames stop coming though they are due, as in a
+    /// hidden browser tab: the time until the next isn't an ordinary step.
+    public func framesWereInterrupted() {
+        isContinuing = false
+        for child in children { child.scheduler?.framesWereInterrupted() }
+    }
+
     fileprivate func endAnimation() {
         animations -= 1
+        if !isRunning { isContinuing = false }
     }
 
     private func wake() {

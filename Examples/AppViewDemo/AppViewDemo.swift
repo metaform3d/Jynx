@@ -184,7 +184,7 @@ struct Cube: AppContent {
     }
 
     mutating func update(_ time: FrameTime) {
-        if !paused, dragFrom == nil { angle += Float(time.delta * shared.cubeSpeed) }
+        if !paused, dragFrom == nil { angle += Float(time.step * shared.cubeSpeed) }
     }
 
     func draw(_ frame: GPUFrame) {

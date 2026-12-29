@@ -193,7 +193,7 @@ struct SpriteDemo: App {
         }
 
         self.time = time.elapsed
-        let dt = time.delta * settings.speed, size = Self.fieldSize, frame = Int(time.elapsed * 8)
+        let dt = time.step * settings.speed, size = Self.fieldSize, frame = Int(time.elapsed * 8)
         field.updateAll { id, sprite in
             sprite.info.x += sprite.data.dx * dt
             sprite.info.y += sprite.data.dy * dt

@@ -307,6 +307,19 @@ All three have defaults, so an app whose layers do everything is just an `init`.
 `Task { @MainActor in ... }` and `Task.sleep` work on both platforms. Natively, a custom main
 executor (Swift 6.4's experimental `ExecutorFactory`) runs main-actor jobs from the SDL loop.
 
+`update` gets a `FrameTime`. Advance animations and simulations by `time.step`, not `time.delta`:
+
+- `delta` is the time since the last frame, whatever happened in between. In an `.onDemand` app that
+  can be minutes.
+- `isContinuous` says whether it is an ordinary time from one frame to the next. It is when
+  frames have been coming all along, because of `.continuous` or a held animation token. It isn't on the
+  first such frame, on frames drawn on demand, or after a pause: a modal that stopped the app,
+  a hidden browser tab, an embedded app that was out of sight, or any gap over
+  0.25 s (`FrameTime.longestStep`).
+- `step` is `delta` if `isContinuous`, otherwise 0. So an animation starts, and goes on after a pause,
+  from where it was, without a jump. Asking for each next frame with `requestFrame()` doesn't
+  count as continuous: hold a token.
+
 ### Mistakes in API use
 
 Jynx is as forgiving as it can be, but some mistakes stop something expected from happening, and
@@ -422,7 +435,7 @@ init(context: AppContext) {
 }
 
 mutating func update(_ time: FrameTime) {
-    if controls.current.contains(.left) { x -= (shift.isDown ? 500 : 200) * time.delta }
+    if controls.current.contains(.left) { x -= (shift.isDown ? 500 : 200) * time.step }
 }
 ```
 

@@ -1,16 +1,29 @@
 // Platform-free basics shared by every Jynx module. No Foundation.
 
-/// Timing for one frame, in seconds.
+/// Timing for one frame, in seconds. Advance what moves by `step`.
 public struct FrameTime: Sendable {
-    /// Time since the previous frame.
+    /// Time since the previous frame, however long ago that was: an `.onDemand` app may have
+    /// been idle for minutes. See `step`.
     public var delta: Double
+    /// Whether `delta` is the ordinary time from one frame to the next, with frames coming all along
+    /// (`.continuous`, or an animation token held). False for the first of such frames, for frames
+    /// drawn on demand, and after a pause: a modal that stopped the app, a hidden browser
+    /// tab, or anything else that took longer than `longestStep`.
+    public var isContinuous: Bool
     /// Time since the first frame.
     public var elapsed: Double
     /// Frame counter, starting at 0.
     public var index: Int
 
-    public init(delta: Double, elapsed: Double, index: Int) {
-        self.delta = delta; self.elapsed = elapsed; self.index = index
+    /// How far to advance animations and simulations: `delta` if `isContinuous`, otherwise 0, so
+    /// that they start, and go on after a pause, from where they were.
+    public var step: Double { isContinuous ? delta : 0 }
+
+    /// A longer `delta` than this counts as a pause.
+    public static let longestStep = 0.25
+
+    public init(delta: Double, elapsed: Double, index: Int, isContinuous: Bool = true) {
+        self.delta = delta; self.elapsed = elapsed; self.index = index; self.isContinuous = isContinuous
     }
 }
 
@@ -22,11 +35,14 @@ public struct FrameClock: Sendable {
 
     public init() {}
 
-    /// `now` is in seconds, from any monotonic clock.
-    public mutating func tick(now: Double) -> FrameTime {
+    /// `now` is in seconds, from any monotonic clock. `isContinuous`: whether frames kept coming
+    /// since the last (`FrameScheduler.isContinuing`).
+    public mutating func tick(now: Double, isContinuous: Bool) -> FrameTime {
+        let isFirst = self.start == nil
         let start = self.start ?? now
         if self.start == nil { self.start = now; last = now }
-        let time = FrameTime(delta: now - last, elapsed: now - start, index: index)
+        let time = FrameTime(delta: now - last, elapsed: now - start, index: index,
+                             isContinuous: isContinuous && !isFirst && now - last <= FrameTime.longestStep)
         last = now
         index += 1
         return time

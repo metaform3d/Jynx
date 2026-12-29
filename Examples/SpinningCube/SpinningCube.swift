@@ -43,8 +43,8 @@ struct SpinningCube: App {
     }
 
     mutating func update(_ time: FrameTime) {
-        angle += Float(time.delta)
-        if time.delta > 0 { fps = fps == 0 ? 1 / time.delta : fps * 0.95 + 0.05 / time.delta }
+        angle += Float(time.step)
+        if time.step > 0 { fps = fps == 0 ? 1 / time.step : fps * 0.95 + 0.05 / time.step }
     }
 
     func draw(_ frame: GPUFrame) {

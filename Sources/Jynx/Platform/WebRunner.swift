@@ -253,6 +253,7 @@ final class WebLoop<A: App> {
         listen(JSObject.global, "pagehide") { _ in SavedState.saveAll() }
         listen(JSObject.global.document.object!, "visibilitychange") { [self] _ in
             SavedState.saveAll()
+            frames.framesWereInterrupted()
             if JSObject.global.document.hidden.boolean == true { leavePage() }
         }
 
@@ -404,7 +405,7 @@ final class WebLoop<A: App> {
     /// of the page.
     private func draw(timestampMs: Double) {
         if frames.needsFrame {
-            if renderWindowFrame(root, time: clock.tick(now: timestampMs / 1000)) {
+            if renderWindowFrame(root, time: clock.tick(now: timestampMs / 1000, isContinuous: frames.isContinuing)) {
                 framesDrawn += 1
                 stats["frames"] = .number(Double(framesDrawn))
             }

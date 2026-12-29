@@ -36,7 +36,7 @@ struct HelloTriangle: App {
     }
 
     mutating func update(_ time: FrameTime) {
-        angle += Float(time.delta)
+        angle += Float(time.step)
     }
 
     func draw(_ frame: GPUFrame) {

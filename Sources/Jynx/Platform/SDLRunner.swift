@@ -75,7 +75,7 @@ enum PlatformRunner {
             if limits.reached { return limits.report() }
 
             if frames.needsFrame {
-                let time = clock.tick(now: Double(SDL_GetTicksNS()) / 1e9)
+                let time = clock.tick(now: Double(SDL_GetTicksNS()) / 1e9, isContinuous: frames.isContinuing)
                 // Presenting with vsync (FIFO) paces this loop while frames keep coming.
                 if let path = capture, limits.framesDrawn >= captureFrame {
                     gpu.capturePath = path

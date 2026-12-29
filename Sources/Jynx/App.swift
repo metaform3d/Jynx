@@ -109,7 +109,7 @@ public protocol AppContent {
     /// focus out of it, for example).
     mutating func handle(_ event: InputEvent) -> Bool
 
-    /// Advance animations or simulation. Runs at the start of each frame, before layers' updates.
+    /// Advance animations or simulation, by `time.step`. Runs at the start of each frame, before layers' updates.
     mutating func update(_ time: FrameTime)
 
     /// Record this frame's drawing: at `zIndex` 0, over layers with negative values (don't
@@ -140,14 +140,38 @@ extension App {
     }
 }
 
+/// The app's `FrameTime`, without the time it spends paused by `.onDemand` modals.
+struct PausableTime {
+    private var paused = 0.0
+    private var isPaused = false
+
+    /// A frame while the app is paused.
+    mutating func pause(_ time: FrameTime) {
+        paused += time.delta
+        isPaused = true
+    }
+
+    /// A frame while it runs: the time to give it. All of the time since the last frame of a pause was paused too.
+    mutating func run(_ time: FrameTime) -> FrameTime {
+        var time = time
+        if isPaused {
+            isPaused = false
+            paused += time.delta
+            time.delta = 0
+            time.isContinuous = false
+        }
+        time.elapsed -= paused
+        return time
+    }
+}
+
 /// An app plus its layers, as one `Layer`: what the window runs, and what an `AppView` embeds.
 @MainActor
 public final class AppLayer<A: AppContent>: Layer, PassDrawing {
     public let context: AppContext
     /// The app's current state.
     public private(set) var app: A
-    /// Time spent paused by `.onDemand` modals, left out of the app's `FrameTime`.
-    private var pausedTime = 0.0
+    private var pausableTime = PausableTime()
     /// As of the last frame: which glyphs the canvas had, and whether that changed.
     private var glyphGeneration = 0
     private var glyphsWereLost = false
@@ -171,10 +195,9 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
     public func update(_ time: FrameTime) {
         let router = context.router, modals = context.modals
         if modals.pausesApp {
-            pausedTime += time.delta
+            pausableTime.pause(time)
         } else {
-            var appTime = time
-            appTime.elapsed -= pausedTime
+            let appTime = pausableTime.run(time)
             withAppBusy { app.update(appTime) }
             for layer in router.normal where layer !== router.base { layer.update(appTime) }
         }
@@ -283,6 +306,7 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
         if !frame.hasContent {
             frame.renderPass(clear: Color(r: 0, g: 0, b: 0, a: 0)) { _ in }  // nothing drew: don't show stale pixels
         }
+        context.frames.frameDidRender()
     }
 }
 

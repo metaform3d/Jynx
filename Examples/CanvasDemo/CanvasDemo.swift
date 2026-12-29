@@ -78,7 +78,7 @@ struct CanvasDemo: App {
     }
 
     mutating func update(_ time: FrameTime) {
-        if spin != nil { angle += time.delta * 1.5 }
+        if spin != nil { angle += time.step * 1.5 }
     }
 
     func draw(_ frame: GPUFrame) {

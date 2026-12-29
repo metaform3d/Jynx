@@ -52,6 +52,7 @@ Start with `jynx run -b <demo>`.
 
 ### CanvasDemo
 
+- [ ] Press Space to spin, Space to stop, wait a few seconds with the mouse still, then Space again: it goes on from the same angle
 - [ ] Drag a PNG from the file manager over the window and out again: a blue frame shows only while it is over the window
 - [ ] Drop a PNG on the window: it replaces the picture
 - [ ] Drop a text file on the window: a message says it isn't an image
