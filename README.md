@@ -138,14 +138,15 @@ func draw(_ frame: GPUFrame) {
 ### Sprites
 
 A `Sprite` is a sprite sheet: a texture with images of equal size in a grid. `rect` is sprite 0
-in the texture's pixels, `originX`/`originY` the pivot inside it, `scale` a default size,
+in the texture's pixels, `pivotX`/`pivotY` the pivot as a fraction of its width and height
+(0.5, 0.5 is the middle), `scale` a default size,
 `stepX`/`stepY` the distance from one column or row to the next (gaps allowed), and `columns`
 how many sprites a row holds. Sprite `i` is at column `i % columns`, row `i / columns`. Use
 `filter: .nearest` for pixel art.
 
 ```swift
 let hero = Sprite(texture: sheet, rect: Rect(x: 0, y: 0, width: 32, height: 32),
-                  originX: 16, originY: 30, columns: 8)
+                  pivotX: 0.5, pivotY: 1, columns: 8)
 canvas.drawSprite(hero, SpriteInfo(x: 200, y: 150, angle: 0.3, scale: 2, index: frame,
                                    tint: .white, fade: hit, dissolve: 0))
 ```

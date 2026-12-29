@@ -13,13 +13,13 @@ public enum TextureFilter: Sendable {
 ///
 /// Sprite 0 is `rect` (in the texture's pixels). Sprite `i` is in column `i % columns` and
 /// row `i / columns`, each column `stepX` and each row `stepY` pixels on from sprite 0, so the
-/// grid can have gaps between images. The pivot, `originX` / `originY`, is measured from the
-/// top-left corner of each image: it is the point placed at a draw's position, and the
-/// point it rotates and scales around.
+/// grid can have gaps between images. The pivot, `pivotX` / `pivotY`, is a fraction of each
+/// image's width and height: (0, 0) is its top-left corner, (0.5, 0.5) its middle. It is the
+/// point placed at a draw's position, and the point it rotates and scales around.
 ///
-///     // 32 x 32 frames, 8 to a row, pivot at the feet.
+///     // 32 x 32 frames, 8 to a row, pivot at the middle of the bottom edge.
 ///     let hero = Sprite(texture: sheet, rect: Rect(x: 0, y: 0, width: 32, height: 32),
-///                       originX: 16, originY: 30, columns: 8)
+///                       pivotX: 0.5, pivotY: 1, columns: 8)
 ///     canvas.drawSprite(hero, SpriteInfo(x: 200, y: 150, index: frame))
 public struct Sprite {
     /// Should hold premultiplied alpha, as `Canvas.makeImage` makes it.
@@ -29,9 +29,10 @@ public struct Sprite {
     public var mask: AlphaMask?
     /// Sprite 0, in the texture's pixels.
     public var rect: Rect
-    /// The pivot, from the top-left corner of the sprite's rect.
-    public var originX: Double
-    public var originY: Double
+    /// The pivot, as a fraction of the image's width and height from its top-left corner. It may
+    /// be outside the image (below 0 or above 1).
+    public var pivotX: Double
+    public var pivotY: Double
     /// Size multiplier for every draw (on top of `SpriteInfo.scale`).
     public var scale: Double
     /// From one column (or row) of the sheet to the next, in pixels.
@@ -43,7 +44,7 @@ public struct Sprite {
 
     /// `rect` defaults to the whole texture (one sprite), `step` to the rect's size (images
     /// packed edge to edge), and `columns` to as many steps as fit across the texture.
-    public init(texture: GPUTexture, mask: AlphaMask? = nil, rect: Rect? = nil, originX: Double = 0, originY: Double = 0,
+    public init(texture: GPUTexture, mask: AlphaMask? = nil, rect: Rect? = nil, pivotX: Double = 0, pivotY: Double = 0,
                 scale: Double = 1, stepX: Double? = nil, stepY: Double? = nil, columns: Int? = nil,
                 filter: TextureFilter = .linear) {
         let rect = rect ?? Rect(x: 0, y: 0, width: Double(texture.width), height: Double(texture.height))
@@ -51,8 +52,8 @@ public struct Sprite {
         self.texture = texture
         self.mask = mask
         self.rect = rect
-        self.originX = originX
-        self.originY = originY
+        self.pivotX = pivotX
+        self.pivotY = pivotY
         self.scale = scale
         self.stepX = stepX
         self.stepY = stepY ?? rect.height
@@ -67,7 +68,7 @@ public struct Sprite {
         return Transform2D.translation(x: info.x, y: info.y)
             .concatenating(.rotation(info.angle))
             .concatenating(.scale(x: scale, y: scale))
-            .concatenating(.translation(x: -originX, y: -originY))
+            .concatenating(.translation(x: -pivotX * rect.width, y: -pivotY * rect.height))
     }
 
     /// The axis-aligned box a draw with `info` covers, in canvas coordinates (before the

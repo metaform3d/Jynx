@@ -115,9 +115,9 @@ struct SpriteDemo: App {
             do {
                 let (texture, mask) = try await assets.maskedImage("ball-sheet.png")
                 let cell = Rect(x: 0, y: 0, width: 32, height: 32)
-                let ball = Sprite(texture: texture, mask: mask, rect: cell, originX: 16, originY: 16, scale: 2)
+                let ball = Sprite(texture: texture, mask: mask, rect: cell, pivotX: 0.5, pivotY: 0.5, scale: 2)
                 sheets.ball = ball
-                sheets.pixelBall = Sprite(texture: texture, rect: cell, originX: 16, originY: 16, scale: 2, filter: .nearest)
+                sheets.pixelBall = Sprite(texture: texture, rect: cell, pivotX: 0.5, pivotY: 0.5, scale: 2, filter: .nearest)
                 Self.fill(field, with: ball)
             } catch {
                 sheets.error = "\(error)"
