@@ -156,6 +156,8 @@ final class FormModel {
         let field = field()
         #expect(field.handle(.keyDown(.enter)))
         #expect(model.submitted == 1)
+        #expect(field.handle(.keyDown(.numpadEnter)))
+        #expect(model.submitted == 2)
         #expect(!field.handle(.keyDown(.escape)))  // for the modal it is in
     }
 

@@ -108,7 +108,7 @@ public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer
         case .keyDown(let key):
             if key == .shiftLeft || key == .shiftRight { isShiftDown = true }
             isFresh = false
-            if key == .enter {
+            if key == .enter || key == .numpadEnter {
                 action(context.model)
             } else {
                 guard edit({ $0.handle(key, shift: isShiftDown, in: &$1) }) else { return false }

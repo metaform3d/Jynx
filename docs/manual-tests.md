@@ -60,6 +60,10 @@ Start with `jynx run -b <demo>`.
 
 - [ ] After `jynx install -b Habit` on GNOME, start Habit from the app list: the hexagon with 31 is its icon there and in the dock
 
+### BlockChains
+
+- [ ] Press 1 on the numpad with the pointer over a block: the block changes to the first colour
+
 ### AppViewDemo
 
 - [ ] Click the cube, then press Tab until the keyboard has gone through the counter's buttons: it goes on to the sidebar

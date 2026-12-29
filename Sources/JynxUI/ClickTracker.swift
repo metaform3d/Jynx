@@ -21,7 +21,8 @@ public struct ClickTracker: Equatable, Sendable {
     /// Whether `event` is one this follows, which a control should then say it used.
     public static func uses(_ event: InputEvent) -> Bool {
         switch event {
-        case .pointerDown, .pointerMove, .pointerUp, .keyDown(.space), .keyUp(.space), .keyDown(.enter), .keyUp(.enter): true
+        case .pointerDown, .pointerMove, .pointerUp, .keyDown(.space), .keyUp(.space),
+             .keyDown(.enter), .keyUp(.enter), .keyDown(.numpadEnter), .keyUp(.numpadEnter): true
         default: false
         }
     }
@@ -47,10 +48,10 @@ public struct ClickTracker: Equatable, Sendable {
         case .keyUp(.space):
             defer { isSpaceDown = false }
             return isSpaceDown
-        case .keyDown(.enter):  // comes again and again while it is held
+        case .keyDown(.enter), .keyDown(.numpadEnter):  // comes again and again while it is held
             defer { isEnterDown = true }
             return !isEnterDown
-        case .keyUp(.enter):
+        case .keyUp(.enter), .keyUp(.numpadEnter):
             isEnterDown = false
         case .focusLost:
             isSpaceDown = false

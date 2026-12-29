@@ -204,13 +204,15 @@ enum PlatformRunner {
     }
 
     /// SDL scancode -> browser-style `KeyboardEvent.code` name (USB HID usage numbers).
-    private static func key(scancode: UInt32) -> Key {
+    static func key(scancode: UInt32) -> Key {
         let s = Int(scancode)
         switch s {
         case 4...29: return Key(code: "Key" + String(UnicodeScalar(UInt8(65 + s - 4))))
         case 30...38: return Key(code: "Digit\(s - 29)")
         case 39: return Key(code: "Digit0")
         case 58...69: return Key(code: "F\(s - 57)")
+        case 89...97: return .numpad(s - 88)
+        case 98: return .numpad(0)
         default: break
         }
         let names: [Int: String] = [
@@ -219,6 +221,8 @@ enum PlatformRunner {
             51: "Semicolon", 52: "Quote", 53: "Backquote", 54: "Comma", 55: "Period", 56: "Slash",
             73: "Insert", 74: "Home", 75: "PageUp", 76: "Delete", 77: "End", 78: "PageDown",
             79: "ArrowRight", 80: "ArrowLeft", 81: "ArrowDown", 82: "ArrowUp",
+            83: "NumLock", 84: "NumpadDivide", 85: "NumpadMultiply", 86: "NumpadSubtract", 87: "NumpadAdd",
+            88: "NumpadEnter", 99: "NumpadDecimal", 103: "NumpadEqual", 133: "NumpadComma",
             224: "ControlLeft", 225: "ShiftLeft", 226: "AltLeft", 227: "MetaLeft",
             228: "ControlRight", 229: "ShiftRight", 230: "AltRight", 231: "MetaRight",
         ]

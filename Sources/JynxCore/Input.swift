@@ -104,6 +104,8 @@ public struct Key: Hashable, Sendable, CustomStringConvertible {
 
     public static let space = Key(code: "Space")
     public static let enter = Key(code: "Enter")
+    /// The numpad's Enter. JynxUI's controls treat it like `enter`.
+    public static let numpadEnter = Key(code: "NumpadEnter")
     public static let escape = Key(code: "Escape")
     public static let tab = Key(code: "Tab")
     public static let backspace = Key(code: "Backspace")
@@ -121,4 +123,7 @@ public struct Key: Hashable, Sendable, CustomStringConvertible {
     public static func letter(_ letter: Character) -> Key { Key(code: "Key\(letter.uppercased())") }
     /// 0...9 -> "Digit0"..."Digit9".
     public static func digit(_ digit: Int) -> Key { Key(code: "Digit\(digit)") }
+    /// 0...9 -> "Numpad0"..."Numpad9", whether or not Num Lock is on. With it on, the digit
+    /// also arrives as `InputEvent.text`.
+    public static func numpad(_ digit: Int) -> Key { Key(code: "Numpad\(digit)") }
 }
