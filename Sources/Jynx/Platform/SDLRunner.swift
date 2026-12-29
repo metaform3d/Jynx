@@ -26,6 +26,7 @@ enum PlatformRunner {
             return
         }
         defer { SDL_DestroyWindow(window) }
+        WindowIcon.set(on: window, from: Assets.nativeLocations(sourceFile: config.sourceFile))
         WaylandMouse.watch(window)
         // Debug builds: window sizes for previewing mobile layouts, in the desktop's tray.
         let devMenu = DevMenu.isWanted ? DevMenu(window: window, title: config.title) : nil

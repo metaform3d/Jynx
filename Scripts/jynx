@@ -5,6 +5,7 @@ usage: jynx <command> [options] [<targets>]
 
   jynx info                    list the apps in this package (the default command)
   jynx run    [-b] <target>    run an app natively
+  jynx install [-b] <target>   add an app to the desktop's app list, with its icon
   jynx web    [-b] <targets>   package apps for the browser, into dist/<target>/
   jynx host   [-b] <target>    serve a packaged app on http://localhost:8080/
   jynx vercel [-b] <targets>   upload packaged apps to Vercel
@@ -424,6 +425,8 @@ def package_web(target, config):
     if not page.is_file():
         page = JYNX_ROOT / "Web" / "index.html"
     html = page.read_text().replace("<title>Jynx</title>", f"<title>{target.name}</title>")
+    if has_icon(target):
+        html = add_icon(html)
     (target.dist / "index.html").write_text(html)
 
     # `Assets` fetches from assets/ in the browser.
@@ -437,6 +440,30 @@ def package_web(target, config):
         sizes += f", brotli {megabytes(brotli)}"
     print(f"Packaged {target.name} ({config}): {sizes}")
     print(f"Output: {target.dist}")
+
+
+def has_icon(target):
+    """Whether the app has an icon, Assets/icon.png. Warns if it won't look right everywhere."""
+    icon = target.path / "Assets" / "icon.png"
+    if not icon.is_file():
+        return False
+    header = icon.read_bytes()[:24]
+    if header[:8] != b"\x89PNG\r\n\x1a\n" or len(header) < 24:
+        raise Problem(f"{icon} is not a PNG file")
+    width, height = int.from_bytes(header[16:20]), int.from_bytes(header[20:24])
+    if (width, height) != (512, 512):
+        print(f"Warning: {icon} is {width}x{height}. Icons should be 512x512", file=sys.stderr)
+    return True
+
+
+def add_icon(html):
+    """Links assets/icon.png from a page, unless the page names an icon of its own."""
+    if re.search(r"""<link\b[^>]*\brel=["'][^"']*\bicon\b""", html, re.IGNORECASE):
+        return html
+    # apple-touch-icon is for "Add to Home Screen" on iPhones and iPads.
+    links = ('  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon.png">\n'
+             '  <link rel="apple-touch-icon" href="assets/icon.png">\n')
+    return html.replace("</head>", links + "</head>", 1)
 
 
 def megabytes(file):
@@ -469,8 +496,8 @@ def info_command(options):
             print(f"  {target.name:{name_width}}  {path:{path_width}}  {vercel}".rstrip())
 
 
-def run_command(options):
-    target = one_target(options.target)
+def native_program(target, options):
+    """The app's program, built first if the options say so."""
     if options.build:
         build_native(target, options.config)
     folder = output_of(["swift", "build", "-c", options.config, "--show-bin-path"],
@@ -478,6 +505,53 @@ def run_command(options):
     program = Path(folder) / target.product
     if not program.is_file():
         raise Problem(f"{target.name} has no native {options.config} build. Use -b to build it")
+    return program
+
+
+def install_command(options):
+    target = one_target(options.target)
+    # The desktop matches a window to its .desktop file by name, and SDL gives the program's.
+    file = applications_folder() / f"{target.product}.desktop"
+    if file.exists() and DESKTOP_MARK not in file.read_text():
+        raise Problem(f"{file} exists, and jynx didn't write it. Move it away first")
+    program = native_program(target, options)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(desktop_entry(target, program))
+    print(f"Installed {target.name}: {file}")
+    print(f"It runs {program}. To uninstall, delete the .desktop file")
+
+
+# A line that marks the .desktop files we wrote, which we may replace.
+DESKTOP_MARK = "X-Jynx-Installed=true"
+
+
+def applications_folder():
+    """Where the desktop looks for the user's own .desktop files."""
+    data = os.environ.get("XDG_DATA_HOME", "")
+    # The terminal of an editor installed as a snap has the snap's folder here, not the user's.
+    if not data or "/snap/" in data:
+        data = Path.home() / ".local" / "share"
+    return Path(data) / "applications"
+
+
+def desktop_entry(target, program):
+    def text(value):
+        return str(value).replace("\\", "\\\\")
+
+    # Exec has quoting of its own, inside the escaping that every value has.
+    quoted = re.sub(r'(["`$\\])', r"\\\1", str(program)).replace("%", "%%")
+    lines = ["[Desktop Entry]", "Type=Application", f"Name={text(target.name)}",
+             f'Exec="{text(quoted)}"', "Terminal=false",
+             f"StartupWMClass={text(target.product)}", DESKTOP_MARK]
+    if has_icon(target):
+        lines.append(f"Icon={text(target.path / 'Assets' / 'icon.png')}")
+    else:
+        print(f"{target.name} has no Assets/icon.png, so it gets the desktop's standard icon")
+    return "\n".join(lines) + "\n"
+
+
+def run_command(options):
+    program = native_program(one_target(options.target), options)
     # The app takes this process's place, so Ctrl-C and the exit status are the app's own.
     os.execv(program, [str(program), *options.arguments])
 
@@ -576,6 +650,11 @@ def parse_arguments(words):
     native = add("run", run_command, "Run an app natively. Words after -- are passed to the app.")
     add_build_options(native, "debug")
     native.add_argument("target", nargs="?")
+
+    install = add("install", install_command,
+                  "Add a native app to the desktop's app list, with its icon.")
+    add_build_options(install, "release")
+    install.add_argument("target", nargs="?")
 
     web = add("web", web_command, "Package apps for the browser, into dist/<target>/.")
     add_build_options(web, "release")

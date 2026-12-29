@@ -19,6 +19,10 @@ Upload with `jynx vercel -b <demo>`. Each upload replaces the last.
 
 - [ ] Tap a month: its dialog opens with days large enough to tap
 
+### Habit
+
+- [ ] Share > Add to Home Screen: the hexagon with 31 is the icon, and its black border still shows against the background
+
 ## Target: Desktop browser
 
 Serve with `jynx host -b <demo>`.
@@ -38,6 +42,10 @@ Serve with `jynx host -b <demo>`.
 - [ ] In Firefox, drag a PNG from the file manager over the page: a blue frame shows, and dropping it changes the picture
 - [ ] In Firefox, drag a text file over the page: the pointer says it can't be dropped, and letting go doesn't leave the page
 
+### Habit
+
+- [ ] Look at the browser tab: it shows the hexagon with 31, and it can be made out at that size
+
 ## Target: Linux
 
 Start with `jynx run -b <demo>`.
@@ -47,6 +55,10 @@ Start with `jynx run -b <demo>`.
 - [ ] Drag a PNG from the file manager over the window and out again: a blue frame shows only while it is over the window
 - [ ] Drop a PNG on the window: it replaces the picture
 - [ ] Drop a text file on the window: a message says it isn't an image
+
+### Habit
+
+- [ ] After `jynx install -b Habit` on GNOME, start Habit from the app list: the hexagon with 31 is its icon there and in the dock
 
 ### AppViewDemo
 

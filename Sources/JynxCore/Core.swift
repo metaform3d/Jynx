@@ -45,11 +45,15 @@ public struct AppConfig: Sendable {
     /// in the browser's localStorage. Defaults to the title in lower case with dashes
     /// ("Jynx UI" -> "jynx-ui"); set it explicitly so renaming the app keeps its saves.
     public var id: String
+    /// The app's source file: its icon is `Assets/icon.png` in the same folder.
+    package var sourceFile: String
 
+    /// Leave `sourceFile` out: it is how the app's icon is found (see "Icon" in the README).
     public init(title: String = "Jynx", width: Int = 800, height: Int = 600, frames: FramePolicy = .onDemand,
-                id: String? = nil) {
+                id: String? = nil, sourceFile: String = #filePath) {
         self.title = title; self.width = width; self.height = height; self.frames = frames
         self.id = id ?? AppConfig.slug(title)
+        self.sourceFile = sourceFile
     }
 
     /// Lower-case letters and digits, with a dash for each run of anything else.

@@ -37,13 +37,20 @@ public struct Assets {
         #if os(WASI)
         locations = ["assets/"]
         #else
+        locations = Self.nativeLocations(folder: folder, sourceFile: sourceFile)
+        #endif
+    }
+
+    #if !os(WASI)
+    /// The folders to look in, in order.
+    static func nativeLocations(folder: String = "Assets", sourceFile: String) -> [String] {
         var locations: [String] = []
         if let override = getenv("JYNX_ASSETS") { locations.append(String(cString: override)) }
         if let exe = executableDirectory() { locations.append(exe + "/assets") }
         locations.append(directory(of: sourceFile) + "/" + folder)
-        self.locations = locations
-        #endif
+        return locations
     }
+    #endif
 
     /// A PNG or JPEG file as a texture for `Canvas.drawImage` or a `Sprite`.
     public func image(_ name: String) async throws -> GPUTexture {

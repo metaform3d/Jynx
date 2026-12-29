@@ -49,6 +49,7 @@ depends on it, so apps need no scripts of their own.
 ```bash
 jynx                           # list the package's apps (same as jynx info)
 jynx run -b UIDemo             # build and run natively
+jynx install -b UIDemo         # add it to the desktop's app list, with its icon
 jynx web -b UIDemo ListDemo    # build for the browser, into dist/<target>/
 jynx host -b UIDemo            # the same, then serve it on http://localhost:8080/
 jynx vercel -b UIDemo          # the same, then upload it to Vercel
@@ -59,6 +60,9 @@ jynx web -b -r                 # every app of every Jynx package in this folder 
   what is in `dist/`.
 - `-c debug` or `-c release` picks the build: `run` uses debug unless told, the others release.
 - `-r` works with `info`, `web` and `vercel`.
+- `install` writes `~/.local/share/applications/<program>.desktop`, which runs the build where it is,
+  in `.build/`. So a new build of the same kind updates the installed app, and deleting `.build/` or
+  moving the package breaks it until you install again. To uninstall, delete the `.desktop` file.
 - The target can be left out when the package has only one app.
 - `jynx run UIDemo -- <arguments>` passes arguments to the app.
 
@@ -196,6 +200,19 @@ them there to ship), else the source's `Assets` folder (so `swift run` needs no 
 browser they are fetched from `assets/`, which `jynx web` fills from the product's
 `Assets` folder. Loading is `async` because the browser only fetches that way; keep loaded
 things in an `@Observable` model and the frame after loading draws them.
+
+### Icon
+
+An app's icon is `icon.png` in its `Assets` folder: a square PNG, 512x512, transparent where it
+should be. No other sizes or formats are needed, and no code. It is found like any other asset, in the
+`Assets` folder next to the file that makes the `AppConfig`.
+
+- **Browser:** `jynx web` links it from the page, for the tab, bookmarks and the iPhone's "Add to
+  Home Screen". A page of your own that already has a `<link rel="icon">` is left alone. iPhones don't
+  do transparency: they fill it in with a colour of their own, usually black.
+- **Linux:** it is the window's icon on X11, and on Wayland desktops that let programs set one
+  (`xdg_toplevel_icon_v1`, which KDE has). GNOME on Wayland doesn't. It only takes icons from a
+  `.desktop` file, which `jynx install` writes.
 
 ### Dropping files
 
