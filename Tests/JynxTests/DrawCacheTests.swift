@@ -16,9 +16,7 @@ private final class Shown {
     private let shown = Shown()
 
     private func key(width: Double = 20, scale: Double = 1, glyphs: Int = 0, x: Double = 0) -> DrawCache.Key {
-        var geometry = LayerGeometry(rect: Rect(x: x, y: 0, width: width, height: 10))
-        geometry.originX = x
-        geometry.scale = scale
+        let geometry = LayerGeometry(rect: Rect(x: x, y: 0, width: width, height: 10), origin: .topLeft, scale: scale)
         return DrawCache.Key(geometry: geometry.inCorner, glyphs: glyphs)
     }
 

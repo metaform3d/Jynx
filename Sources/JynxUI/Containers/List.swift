@@ -72,7 +72,7 @@ enum ListDrag {
 @Observable @MainActor
 final class ListLayer<List: ListModel>: PlaceableLayer, CachedDrawing {
     let cache = DrawCache()
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     private var width = 0.0
     private var height = 0.0
     /// As of the last layout.

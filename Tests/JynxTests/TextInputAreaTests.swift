@@ -5,9 +5,9 @@ import Testing
 /// in the default placement).
 @MainActor
 private final class Typing: Layer {
-    var placement: LayerPlacement
+    var placement: any LayerPlacement
     var area: Rect?
-    init(placement: LayerPlacement = .fill, area: Rect?) { self.placement = placement; self.area = area }
+    init(placement: any LayerPlacement = FillPlacement(), area: Rect?) { self.placement = placement; self.area = area }
     var acceptsFocus: Bool { true }
     var drawing: DrawStrategy { .nothing }
     func textInputArea(in geometry: LayerGeometry) -> Rect? {
@@ -26,7 +26,7 @@ private final class Typing: Layer {
 
     @Test func comesFromTheFocusedLayer() {
         let router = router()
-        let panel = Typing(placement: LayerPlacement(size: .fixed(width: 200, height: 100), pin: .bottomRight), area: Rect(x: 10, y: 20, width: 50, height: 30))
+        let panel = Typing(placement: AnchoredPlacement(size: .fixed(width: 200, height: 100), pin: .bottomRight), area: Rect(x: 10, y: 20, width: 50, height: 30))
         router.add(panel)
         #expect(router.textInputArea() == Rect(x: 410, y: 320, width: 50, height: 30))
         router.focus(nil)  // the app, which isn't typing
@@ -44,8 +44,8 @@ private final class Typing: Layer {
 
     @Test func aGroupPassesOnItsFocusedMember() {
         let router = router()
-        let root = Typing(placement: LayerPlacement(size: .fraction(width: 0.5, height: 1), pin: .topRight), area: nil)
-        let field = Typing(placement: LayerPlacement(size: .fixed(width: 100, height: 40), pin: .topLeft), area: Rect(x: 5, y: 5, width: 90, height: 30))
+        let root = Typing(placement: AnchoredPlacement(size: .fraction(width: 0.5, height: 1), pin: .topRight), area: nil)
+        let field = Typing(placement: AnchoredPlacement(size: .fixed(width: 100, height: 40), pin: .topLeft), area: Rect(x: 5, y: 5, width: 90, height: 30))
         let group = GroupLayer(frames: FrameScheduler(policy: .onDemand), context: nil, root: root, sublayers: [field])
         router.add(group)
         #expect(router.textInputArea() == Rect(x: 305, y: 5, width: 90, height: 30))

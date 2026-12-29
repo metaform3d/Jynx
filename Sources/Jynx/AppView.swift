@@ -16,7 +16,9 @@ import JynxGPU
 @MainActor
 public final class AppView: Layer, PassDrawing {
     /// Its place as a layer of its own. In a layout this isn't used.
-    public var placement = LayerPlacement.fill { didSet { parent.frames.requestFrame() } }
+    public var placement: any LayerPlacement = FillPlacement() { didSet { parent.frames.requestFrame() } }
+    /// The layer whose rect it is placed in, if so. See `Layer.parentLayer`.
+    public weak var parentLayer: (any Layer)? { didSet { parent.frames.requestFrame() } }
     /// The app's pixels per point. Nil: the same as those of the app it is in.
     public var displayScale: Double?
 

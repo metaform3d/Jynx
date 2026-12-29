@@ -5,7 +5,7 @@ import Testing
 /// Stands in for an app with a UI of its own.
 @MainActor
 private final class InnerUI: PlaceableLayer {
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     let focus = KeyboardFocus()
     let controls = (0..<2).map { _ in FocusLayer() }
     let hosts: [HostLayer]

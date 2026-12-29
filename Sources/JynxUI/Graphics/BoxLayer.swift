@@ -6,7 +6,7 @@ import Observation
 @Observable @MainActor
 final class BoxLayer: PlaceableLayer, CachedDrawing {
     let cache = DrawCache()
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     @ObservationIgnored private let takesPointer: Bool
     @ObservationIgnored private let style: @MainActor () -> Style
 

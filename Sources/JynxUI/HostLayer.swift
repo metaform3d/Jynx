@@ -98,7 +98,7 @@ final class HostLayer: Layer {
     var currentTextFields: [RealTextField] { canTakeFocus ? layer.textFields(in: geometry) : [] }
 
     // The rest is the layer's own.
-    var placement: LayerPlacement { layer.placement }
+    var placement: any LayerPlacement { layer.placement }
     var zIndex: Double { layer.zIndex }
     var clipsToRect: Bool { layer.clipsToRect }
     func update(_ time: FrameTime) { layer.update(time) }

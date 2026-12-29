@@ -12,9 +12,9 @@ import Testing
         let app = StubLayer("app", log: &unused)
         router.base = app
         let root = StubLayer("root", log: &unused)
-        root.placement = LayerPlacement(size: .fraction(width: 0.5, height: 1), pin: .topRight, origin: .middleCenter)
+        root.placement = AnchoredPlacement(size: .fraction(width: 0.5, height: 1), pin: .topRight, origin: .middleCenter)
         let badge = StubLayer("badge", log: &unused)
-        badge.placement = LayerPlacement(size: .fixed(width: 100, height: 100), pin: .topLeft)
+        badge.placement = AnchoredPlacement(size: .fixed(width: 100, height: 100), pin: .topLeft)
         badge.zIndex = 100  // above the root, but only within the group
         let group = GroupLayer(frames: FrameScheduler(policy: .onDemand), context: nil, root: root, zIndex: 1, sublayers: [badge])
         router.add(group)
@@ -108,9 +108,9 @@ import Testing
         // A group inside the group: found too, and placed in the inner group's root.
         var unused: [String] = []
         let innerRoot = StubLayer("inner", log: &unused)
-        innerRoot.placement = LayerPlacement(size: .fixed(width: 50, height: 50), pin: .bottomRight)
+        innerRoot.placement = AnchoredPlacement(size: .fixed(width: 50, height: 50), pin: .bottomRight)
         let dot = StubLayer("dot", log: &unused)
-        dot.placement = LayerPlacement(size: .fixed(width: 10, height: 10), pin: .middleCenter)
+        dot.placement = AnchoredPlacement(size: .fixed(width: 10, height: 10), pin: .middleCenter)
         let inner = GroupLayer(frames: FrameScheduler(policy: .onDemand), context: nil, root: innerRoot, sublayers: [dot])
         group.add(inner)
         #expect(router.geometry(of: dot)?.rect == Rect(x: 570, y: 370, width: 10, height: 10))
@@ -120,9 +120,11 @@ import Testing
         let (router, _, group, root, badge, _) = make()
         var unused: [String] = []
         let tag = StubLayer("tag", log: &unused)
-        tag.placement = LayerPlacement(parent: badge, size: .fixed(width: 20, height: 20), pin: .bottomRight)
+        tag.parentLayer = badge
+        tag.placement = AnchoredPlacement(size: .fixed(width: 20, height: 20), pin: .bottomRight)
         let corner = StubLayer("corner", log: &unused)
-        corner.placement = LayerPlacement(parent: root, size: .fixed(width: 30, height: 30), pin: .bottomLeft)
+        corner.parentLayer = root
+        corner.placement = AnchoredPlacement(size: .fixed(width: 30, height: 30), pin: .bottomLeft)
         let errors = usageErrors {
             group.add(tag)
             group.add(corner)

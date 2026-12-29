@@ -6,7 +6,7 @@ import Observation
 @Observable @MainActor
 public final class SliderLayer<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
     public let cache = DrawCache()
-    public var placement = LayerPlacement.fill
+    public var placement: any LayerPlacement = FillPlacement()
     private var isPressed = false
     /// Where the slider was when it was pressed. A drag is measured there, since the value may move
     /// or resize the slider itself (a zoom, say), which would change the value again.

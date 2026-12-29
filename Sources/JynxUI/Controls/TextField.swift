@@ -9,7 +9,7 @@ import Observation
 @Observable @MainActor
 public final class TextFieldLayer<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
     public let cache = DrawCache()
-    public var placement = LayerPlacement.fill
+    public var placement: any LayerPlacement = FillPlacement()
     private var editor = LineEditor()
     private var isFocused = false
     private var isCaretVisible = true

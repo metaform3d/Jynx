@@ -3,7 +3,7 @@ import Jynx
 /// An `AppView` where a layout puts it.
 @MainActor
 final class AppPlaceLayer: PlaceableLayer {
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     private let view: AppView
 
     init(_ view: AppView) { self.view = view }

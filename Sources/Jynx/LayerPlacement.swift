@@ -1,6 +1,7 @@
 import Jynx2D
 import JynxCore
 import JynxGPU
+import Observation
 
 /// One of nine points on a rectangle: (top, middle, bottom) x (left, center, right).
 public enum NinePoint: Sendable, CaseIterable {
@@ -68,10 +69,40 @@ public struct LayerOffset {
     public static var zero: LayerOffset { LayerOffset(x: 0, y: 0) }
 }
 
-/// Where a layer sits and what its coordinates are.
+/// Decides where a layer is and what its coordinates are, given the rect it is placed in.
 ///
-/// - The layer's rect is placed in its parent's rect (the parent layer's, or the app's area
-///   when `parent` is nil): `size` gives its width and height, then its `anchor` point is put
+/// `FillPlacement` is what layers get by default, and `AnchoredPlacement` puts one in a corner, at an
+/// edge or in the middle. Write another for anything else:
+///
+///     /// A 1280 x 720 field, as big as fits, in the middle.
+///     @Observable final class FieldPlacement: LayerPlacement {
+///         func place(in parent: Rect) -> LayerGeometry {
+///             let scale = max(1280 / parent.width, 720 / parent.height)  // units per pixel
+///             return AnchoredPlacement(size: .fixed(width: 1280 / scale, height: 720 / scale),
+///                                      pin: .middleCenter, scale: scale).place(in: parent)
+///         }
+///     }
+///
+/// It is `@Observable`: when something that `place` read changes, here or in other observable
+/// objects, a frame is drawn with the layer in its new place. A layer can be its own placement:
+/// conform to this too, and return `self` from `placement`.
+@MainActor
+public protocol LayerPlacement: AnyObject, Observable {
+    /// Where the layer goes. `parent` is the rect of its `parentLayer`, or the app's area without
+    /// one, in the app's pixels; so is the result. Called for every event and frame, so it should be quick.
+    func place(in parent: Rect) -> LayerGeometry
+}
+
+/// The whole parent, with the parent's pixels as coordinates: what layers get by default.
+@Observable @MainActor
+public final class FillPlacement: LayerPlacement {
+    public init() {}
+    public func place(in parent: Rect) -> LayerGeometry { LayerGeometry(rect: parent, origin: .topLeft) }
+}
+
+/// Places a layer by putting a point of its rect on a point of its parent's.
+///
+/// - `size` gives its width and height, then its `anchor` point is put
 ///   on the parent's `pin` point, moved by `offset`. The rect is rounded to whole pixels.
 /// - `origin` is the point of the rect where the layer's (0, 0) lies, and `scale` is how many
 ///   of the layer's units make one pixel. Local coordinates are `(pixel - origin) * scale`,
@@ -80,18 +111,17 @@ public struct LayerOffset {
 /// A mini-map in the bottom-right corner, a fifth of the screen's average side, 20 pixels in
 /// from the edges, with (0, 0) at its middle and 10 units per pixel:
 ///
-///     LayerPlacement(
+///     AnchoredPlacement(
 ///         size: LayerSize { p in let side = 0.2 * (p.width + p.height) / 2; return Size(width: side, height: side) },
 ///         pin: .bottomRight, offset: LayerOffset(x: -20, y: -20),
 ///         origin: .middleCenter, scale: 10)
 ///
 /// On a 600 x 400 screen its rect is 100 x 100 pixels at (480, 280), and its own coordinates
 /// run from (-500, -500) to (500, 500).
-@MainActor
-public struct LayerPlacement {
-    /// The layer whose rect this one is placed in; nil (or a layer not in the same app) for
-    /// the app's whole area. Only its rect counts: its origin and scale don't affect this layer.
-    public weak var parent: (any Layer)?
+///
+/// Changing a property moves the layer. A placement can be shared by several layers.
+@Observable @MainActor
+public final class AnchoredPlacement: LayerPlacement {
     public var size: LayerSize
     /// The point on the parent's rect that `anchor` is put on.
     public var pin: NinePoint
@@ -106,10 +136,8 @@ public struct LayerPlacement {
 
     /// `anchor` defaults to the same point as `pin`, which tucks the layer into that corner
     /// (or against that edge, or in the middle) of its parent.
-    public init(parent: (any Layer)? = nil, size: LayerSize = .fill, pin: NinePoint = .topLeft,
-                anchor: NinePoint? = nil, offset: LayerOffset = .zero, origin: NinePoint = .topLeft,
-                scale: Double = 1) {
-        self.parent = parent
+    public init(size: LayerSize = .fill, pin: NinePoint = .topLeft, anchor: NinePoint? = nil,
+                offset: LayerOffset = .zero, origin: NinePoint = .topLeft, scale: Double = 1) {
         self.size = size
         self.pin = pin
         self.anchor = anchor ?? pin
@@ -118,43 +146,57 @@ public struct LayerPlacement {
         self.scale = scale
     }
 
-    /// The whole parent, with the parent's pixels as coordinates: what layers get by default.
-    public static var fill: LayerPlacement { LayerPlacement() }
+    public func place(in parent: Rect) -> LayerGeometry {
+        let parentSize = Size(width: parent.width, height: parent.height)
+        let size = size.compute(parentSize), offset = offset.compute(parentSize)
+        let width = size.width.isFinite ? max(0, size.width) : 0
+        let height = size.height.isFinite ? max(0, size.height) : 0
+        return LayerGeometry(
+            rect: Rect(x: parent.x + pin.fractionX * parent.width + offset.x - anchor.fractionX * width,
+                       y: parent.y + pin.fractionY * parent.height + offset.y - anchor.fractionY * height,
+                       width: width, height: height),
+            origin: origin, scale: scale)
+    }
 }
 
 /// A placed layer: its rect in the app's pixels, and how its own coordinates map onto them.
 public struct LayerGeometry: Equatable, Sendable {
     /// Where the layer is, in the app's pixels (whole numbers).
-    public var rect: Rect
-    /// The app pixel where the layer's (0, 0) lies.
-    public var originX: Double
-    public var originY: Double
-    /// Layer units per pixel.
-    public var scale: Double
+    public private(set) var rect: Rect
+    /// From the layer's coordinates to app pixels: apply it to a `Canvas` (with
+    /// `canvas.clip` to `rect` first, if drawing must stay inside) to draw in layer units.
+    public private(set) var transform: Transform2D
 
     /// Covers `rect`, with the app's pixels as coordinates (the app's own geometry).
     public init(rect: Rect) {
         self.rect = rect
-        originX = 0
-        originY = 0
-        scale = 1
+        transform = .identity
     }
 
-    /// Places a layer in `parent` (app pixels), as described on `LayerPlacement`.
-    @MainActor
-    public init(placement: LayerPlacement, in parent: Rect) {
-        let parentSize = Size(width: parent.width, height: parent.height)
-        let size = placement.size.compute(parentSize)
-        let width = size.width.isFinite ? max(0, size.width) : 0
-        let height = size.height.isFinite ? max(0, size.height) : 0
-        let offset = placement.offset.compute(parentSize)
-        let x = parent.x + placement.pin.fractionX * parent.width + offset.x - placement.anchor.fractionX * width
-        let y = parent.y + placement.pin.fractionY * parent.height + offset.y - placement.anchor.fractionY * height
-        let x0 = x.rounded(), y0 = y.rounded()
-        rect = Rect(x: x0, y: y0, width: (x + width).rounded() - x0, height: (y + height).rounded() - y0)
-        originX = rect.x + placement.origin.fractionX * rect.width
-        originY = rect.y + placement.origin.fractionY * rect.height
-        scale = placement.scale > 0 && placement.scale.isFinite ? placement.scale : 1
+    /// Covers `rect` (app pixels, rounded to whole ones), with any coordinates: `transform` goes from the layer's
+    /// to app pixels, and may turn them. The rect itself doesn't turn. A transform that
+    /// can't be undone is replaced by one with (0, 0) at the rect's corner.
+    public init(rect: Rect, transform: Transform2D) {
+        self.rect = Self.wholePixels(rect)
+        let isUsable = transform.inverted.map { [$0.a, $0.b, $0.c, $0.d, $0.tx, $0.ty].allSatisfy(\.isFinite) } ?? false
+        self.transform = isUsable ? transform : .translation(x: self.rect.x, y: self.rect.y)
+    }
+
+    /// Covers `rect` (app pixels, rounded to whole ones), with (0, 0) at its `origin` point and `scale` of the
+    /// layer's units to a pixel (1 if it isn't positive).
+    public init(rect: Rect, origin: NinePoint, scale: Double = 1) {
+        let rect = Self.wholePixels(rect), pixels = scale > 0 && scale.isFinite ? 1 / scale : 1
+        self.init(rect: rect, transform: Transform2D(
+            a: pixels, b: 0, c: 0, d: pixels,
+            tx: rect.x + origin.fractionX * rect.width, ty: rect.y + origin.fractionY * rect.height))
+    }
+
+    /// The edges rounded, so that neighbours still touch. Anything not finite counts as 0.
+    private static func wholePixels(_ rect: Rect) -> Rect {
+        func finite(_ v: Double) -> Double { v.isFinite ? v : 0 }
+        let x = finite(rect.x), y = finite(rect.y), x0 = x.rounded(), y0 = y.rounded()
+        return Rect(x: x0, y: y0, width: (x + max(0, finite(rect.width))).rounded() - x0,
+                    height: (y + max(0, finite(rect.height))).rounded() - y0)
     }
 
     /// The same, moved so that the rect starts at the app's top-left pixel.
@@ -162,15 +204,30 @@ public struct LayerGeometry: Equatable, Sendable {
         var moved = self
         moved.rect.x = 0
         moved.rect.y = 0
-        moved.originX -= rect.x
-        moved.originY -= rect.y
+        moved.transform.tx -= rect.x
+        moved.transform.ty -= rect.y
         return moved
     }
 
-    /// The rect in the layer's own coordinates (from (-500, -500) to (500, 500) for the mini-map).
+    /// The app pixel where the layer's (0, 0) lies.
+    public var originX: Double { transform.tx }
+    public var originY: Double { transform.ty }
+
+    /// Layer units per pixel (on average, if the transform stretches one way more than the other).
+    public var scale: Double {
+        let t = transform
+        return t.b == 0 && t.c == 0 && t.a == t.d ? 1 / abs(t.a) : 1 / abs(t.a * t.d - t.b * t.c).squareRoot()
+    }
+
+    /// The rect in the layer's own coordinates (from (-500, -500) to (500, 500) for the
+    /// mini-map in `AnchoredPlacement`). If they are turned, the box around it.
     public var bounds: Rect {
-        Rect(x: (rect.x - originX) * scale, y: (rect.y - originY) * scale,
-             width: rect.width * scale, height: rect.height * scale)
+        let size = vectorToLocal(x: rect.width, y: rect.height)
+        if transform.b == 0, transform.c == 0, size.x >= 0, size.y >= 0 {
+            let corner = toLocal(x: rect.x, y: rect.y)
+            return Rect(x: corner.x, y: corner.y, width: size.x, height: size.y)
+        }
+        return Self.box(around: rect) { toLocal(x: $0, y: $1) }
     }
 
     /// The rect as a scissor rectangle, for drawing with the GPU API directly.
@@ -178,29 +235,44 @@ public struct LayerGeometry: Equatable, Sendable {
         PixelRect(x: Int(rect.x), y: Int(rect.y), width: Int(rect.width), height: Int(rect.height))
     }
 
-    /// From the layer's coordinates to app pixels: apply it to a `Canvas` (with
-    /// `canvas.clip` to `rect` first, if drawing must stay inside) to draw in layer units.
-    public var transform: Transform2D {
-        Transform2D.translation(x: originX, y: originY).concatenating(.scale(x: 1 / scale, y: 1 / scale))
-    }
-
     /// An app pixel in the layer's coordinates.
     public func toLocal(x: Double, y: Double) -> (x: Double, y: Double) {
-        ((x - originX) * scale, (y - originY) * scale)
+        vectorToLocal(x: x - transform.tx, y: y - transform.ty)
     }
 
     /// A point in the layer's coordinates, in app pixels.
     public func toPixels(x: Double, y: Double) -> (x: Double, y: Double) {
-        (x / scale + originX, y / scale + originY)
+        transform.apply(x: x, y: y)
+    }
+
+    /// A rect in the layer's coordinates, in app pixels. If they are turned, the box around it.
+    public func toPixels(_ rect: Rect) -> Rect {
+        Self.box(around: rect) { toPixels(x: $0, y: $1) }
     }
 
     /// An event in app pixels, in the layer's coordinates.
     public func toLocal(_ event: InputEvent) -> InputEvent {
-        event.converted(originX: originX, originY: originY, scale: scale)
+        event.mapped(point: { toLocal(x: $0, y: $1) }, distance: { vectorToLocal(x: $0, y: $1) })
     }
 
     /// An event in the layer's coordinates, in app pixels.
     public func toPixels(_ event: InputEvent) -> InputEvent {
-        event.converted(originX: -originX * scale, originY: -originY * scale, scale: 1 / scale)
+        let t = transform
+        return event.mapped(point: { t.apply(x: $0, y: $1) }, distance: { (t.a * $0 + t.c * $1, t.b * $0 + t.d * $1) })
+    }
+
+    /// A distance in app pixels, in the layer's units.
+    private func vectorToLocal(x: Double, y: Double) -> (x: Double, y: Double) {
+        let t = transform
+        if t.b == 0, t.c == 0 { return (x / t.a, y / t.d) }  // the usual case, and exact for whole numbers
+        let det = t.a * t.d - t.b * t.c
+        return ((t.d * x - t.c * y) / det, (t.a * y - t.b * x) / det)
+    }
+
+    private static func box(around rect: Rect, _ map: (Double, Double) -> (x: Double, y: Double)) -> Rect {
+        let corners = [map(rect.x, rect.y), map(rect.maxX, rect.y), map(rect.maxX, rect.maxY), map(rect.x, rect.maxY)]
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        let x = xs.min()!, y = ys.min()!
+        return Rect(x: x, y: y, width: xs.max()! - x, height: ys.max()! - y)
     }
 }

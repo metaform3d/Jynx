@@ -48,7 +48,7 @@ public struct TextFlow: Arrangement {
 @Observable @MainActor
 public final class TextLayer: PlaceableLayer, CachedDrawing {
     public let cache = DrawCache()
-    public var placement = LayerPlacement.fill
+    public var placement: any LayerPlacement = FillPlacement()
     /// The exact width it was laid out at: `placement` is rounded to whole pixels.
     private var width = 0.0
     @ObservationIgnored private let flow: @MainActor () -> TextFlow

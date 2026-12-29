@@ -9,7 +9,7 @@ import Observation
 @Observable @MainActor
 public final class BooleanControl<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
     public let cache = DrawCache()
-    public var placement = LayerPlacement.fill
+    public var placement: any LayerPlacement = FillPlacement()
     private var click = ClickTracker()
 
     @ObservationIgnored private let context: LayerContext<Model>

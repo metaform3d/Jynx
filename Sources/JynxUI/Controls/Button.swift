@@ -5,7 +5,7 @@ import Observation
 @Observable @MainActor
 public final class ButtonLayer<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
     public let cache = DrawCache()
-    public var placement = LayerPlacement.fill
+    public var placement: any LayerPlacement = FillPlacement()
     private var click = ClickTracker()
     @ObservationIgnored private let context: LayerContext<Model>
     @ObservationIgnored private let drawFace: (@MainActor (Model, ControlState, Rect, SharedCanvas) -> Void)?

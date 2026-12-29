@@ -15,7 +15,7 @@ struct RingStyle: StyleValues {
 @Observable @MainActor
 final class ProgressRingLayer<Model: AnyObject & Observable>: PlaceableLayer, CachedDrawing {
     let cache = DrawCache()
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     @ObservationIgnored private let context: LayerContext<Model>
     @ObservationIgnored private let fraction: @MainActor () -> Double
 

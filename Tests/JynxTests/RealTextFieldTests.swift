@@ -3,7 +3,7 @@ import Testing
 
 @MainActor
 private final class FieldLayer: Layer {
-    var placement = LayerPlacement(size: .fixed(width: 50, height: 20), offset: LayerOffset(x: 10, y: 5))
+    var placement: any LayerPlacement = AnchoredPlacement(size: .fixed(width: 50, height: 20), offset: LayerOffset(x: 10, y: 5))
     var drawing: DrawStrategy { .nothing }
     var log: [String] = []
     var acceptsFocus: Bool { true }
@@ -21,7 +21,7 @@ private final class FieldLayer: Layer {
 
 @MainActor
 private final class PlainLayer: Layer {
-    var placement = LayerPlacement(size: .fixed(width: 200, height: 100), offset: LayerOffset(x: 100, y: 0))
+    var placement: any LayerPlacement = AnchoredPlacement(size: .fixed(width: 200, height: 100), offset: LayerOffset(x: 100, y: 0))
     var drawing: DrawStrategy { .nothing }
 }
 

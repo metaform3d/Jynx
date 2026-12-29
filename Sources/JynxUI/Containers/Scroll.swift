@@ -53,7 +53,7 @@ struct ScrollArrangement: Arrangement {
 @Observable @MainActor
 final class ScrollLayer: PlaceableLayer, CachedDrawing {
     let cache = DrawCache()
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     private var height = 0.0
     private var contentHeight = 0.0
     @ObservationIgnored private let state: ScrollState

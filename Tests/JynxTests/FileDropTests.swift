@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 final class DropLayer: Layer, FileDropTarget {
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     var droppableFiles: [FileType]
     var maxX = Double.infinity
     var log: [String] = []
@@ -29,7 +29,7 @@ final class DropLayer: Layer, FileDropTarget {
     init() {
         router.appSize = Size(width: 600, height: 400)
         router.base = below
-        above.placement = LayerPlacement(size: .fixed(width: 100, height: 100), offset: LayerOffset(x: 50, y: 0), scale: 2)
+        above.placement = AnchoredPlacement(size: .fixed(width: 100, height: 100), offset: LayerOffset(x: 50, y: 0), scale: 2)
         router.add(above)
         tracker = FileDropTracker(router)
     }
@@ -82,7 +82,7 @@ final class DropLayer: Layer, FileDropTarget {
 
     @Test func groupsPassDragsToTheirMembers() {
         let inner = DropLayer([.any])
-        inner.placement = LayerPlacement(size: .fixed(width: 50, height: 50), pin: .bottomRight)
+        inner.placement = AnchoredPlacement(size: .fixed(width: 50, height: 50), pin: .bottomRight)
         let root = StubRoot()
         router.add(GroupLayer(frames: FrameScheduler(policy: .onDemand), context: nil, root: root, sublayers: [inner]))
         tracker.move(FileDrag(x: 295, y: 295))  // the group is 100 x 100 at (200, 200)
@@ -118,6 +118,6 @@ final class DropLayer: Layer, FileDropTarget {
 
 @MainActor
 private final class StubRoot: Layer {
-    var placement: LayerPlacement { LayerPlacement(size: .fixed(width: 100, height: 100), offset: LayerOffset(x: 200, y: 200)) }
+    var placement: any LayerPlacement { AnchoredPlacement(size: .fixed(width: 100, height: 100), offset: LayerOffset(x: 200, y: 200)) }
     var drawing: DrawStrategy { .nothing }
 }

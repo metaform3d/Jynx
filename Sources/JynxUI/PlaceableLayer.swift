@@ -1,10 +1,11 @@
 import Jynx
+import Observation
 
 /// A layer that a layout can place.
 @MainActor
 public protocol PlaceableLayer: Layer {
     /// Set by the layout. The layer's coordinates are points from its top-left corner.
-    var placement: LayerPlacement { get set }
+    var placement: any LayerPlacement { get set }
     /// Called after each layout with the layer's exact size, and where its element's children
     /// are (those shown), in the layer's coordinates. A control that arranges parts with a layout (labels on
     /// buttons, say) draws its own graphics to match. The default does nothing.
@@ -50,17 +51,20 @@ extension PlaceableLayer {
 }
 
 /// What a `PlaceableLayer` draws over the elements inside its own.
-@MainActor
-public final class OverlayLayer: Layer, CachedDrawing {
+@Observable @MainActor
+public final class OverlayLayer: Layer, CachedDrawing, LayerPlacement {
     public let cache = DrawCache()
     /// The layer it belongs to.
-    weak var owner: (any PlaceableLayer)?
+    @ObservationIgnored weak var owner: (any PlaceableLayer)?
     private let content: @MainActor (SharedDrawContext) -> Void
 
     public init(_ draw: @escaping @MainActor (SharedDrawContext) -> Void) { content = draw }
 
     /// All of the owner's area, in the same coordinates.
-    public var placement: LayerPlacement { LayerPlacement(scale: owner?.placement.scale ?? 1) }
+    public var placement: any LayerPlacement { self }
+    public func place(in parent: Rect) -> LayerGeometry {
+        LayerGeometry(rect: parent, origin: .topLeft, scale: owner?.placement.place(in: parent).scale ?? 1)
+    }
     public var zIndex: Double { 1 }
     public func hitTest(x: Double, y: Double) -> Bool { false }
     public func draw(_ target: SharedDrawContext) { content(target) }

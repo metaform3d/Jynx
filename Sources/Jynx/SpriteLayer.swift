@@ -36,7 +36,7 @@ extension SpriteInstance where Data == Void {
 ///     world[7] = SpriteInstance(sprite: ship, info: SpriteInfo(x: 100, y: 80), zIndex: 1, data: Enemy())
 ///     world.update(7) { $0.info.x += 2; $0.data.health -= 1 }
 ///
-/// Positions are in the layer's coordinates (see `LayerPlacement`: its origin and scale), so a
+/// Positions are in the layer's coordinates (see `LayerPlacement`), so a
 /// layer can be a world view, a mini-map or a HUD. Any change asks for a frame, so on-demand
 /// apps redraw by themselves.
 ///
@@ -47,7 +47,9 @@ extension SpriteInstance where Data == Void {
 public final class SpriteLayer<ID: Hashable, Data>: Layer, SharedDrawing {
     public let context: AppContext
     /// Where the layer is, and its coordinates. See `LayerPlacement`.
-    public var placement: LayerPlacement { didSet { changed() } }
+    public var placement: any LayerPlacement { didSet { changed() } }
+    /// The layer whose rect it is placed in. See `Layer.parentLayer`.
+    public weak var parentLayer: (any Layer)? { didSet { changed() } }
     /// Where the layer is in the app's stack of layers (see `Layer.zIndex`; each sprite's own
     /// `zIndex` orders it within this layer).
     public var zIndex = 0.0 { didSet { changed() } }
@@ -74,7 +76,7 @@ public final class SpriteLayer<ID: Hashable, Data>: Layer, SharedDrawing {
     /// IDs in drawing order; nil after a change to which sprites there are or their `zIndex`.
     private var order: [ID]?
 
-    public init(context: AppContext, placement: LayerPlacement = .fill) {
+    public init(context: AppContext, placement: any LayerPlacement = FillPlacement()) {
         self.context = context
         self.placement = placement
     }

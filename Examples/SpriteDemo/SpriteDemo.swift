@@ -91,7 +91,7 @@ struct SpriteDemo: App {
     init(context: AppContext) {
         self.context = context
         canvas = Canvas(gpu: context.gpu)
-        field = SpriteLayer(context: context, placement: LayerPlacement(
+        field = SpriteLayer(context: context, placement: AnchoredPlacement(
             size: LayerSize { p in Size(width: 260, height: p.height - 40) },
             pin: .middleRight, offset: LayerOffset(x: -20, y: 0), origin: .middleCenter))
         field.takesPointer = true

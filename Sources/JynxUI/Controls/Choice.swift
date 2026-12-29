@@ -6,7 +6,7 @@ import Observation
 @Observable @MainActor
 public final class ChoiceLayer<Model: AnyObject & Observable, Value: Equatable>: PlaceableLayer, CachedDrawing {
     public let cache = DrawCache()
-    public var placement = LayerPlacement.fill
+    public var placement: any LayerPlacement = FillPlacement()
     /// Where the options are.
     private var buttons: [Rect] = []
     private var click = ClickTracker()

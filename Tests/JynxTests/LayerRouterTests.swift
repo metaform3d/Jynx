@@ -1,4 +1,5 @@
 @testable import Jynx
+import Observation
 import Testing
 
 /// A layer covering `region` (or everything), recording its events.
@@ -16,7 +17,8 @@ final class StubLayer: Layer {
         self.log = []
     }
 
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
+    weak var parentLayer: (any Layer)?
     var zIndex = 0.0
     var acceptsFocus: Bool { focusable }
     func hitTest(x: Double, y: Double) -> Bool { region.map { x >= $0.x0 && x < $0.x1 } ?? true }
@@ -103,12 +105,11 @@ final class StubLayer: Layer {
     }
 }
 
-/// The mini-map from `LayerPlacement`'s documentation: a fifth of the screen's average side,
+/// The mini-map from `AnchoredPlacement`'s documentation: a fifth of the screen's average side,
 /// in the bottom-right corner, 20 pixels in, (0, 0) at its middle, 10 units per pixel.
 @MainActor
-func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
-    LayerPlacement(
-        parent: parent,
+func miniMapPlacement() -> AnchoredPlacement {
+    AnchoredPlacement(
         size: LayerSize { p in let side = 0.2 * (p.width + p.height) / 2; return Size(width: side, height: side) },
         pin: .bottomRight, offset: LayerOffset(x: -20, y: -20),
         origin: .middleCenter, scale: 10)
@@ -119,7 +120,7 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
     let screen = Rect(x: 0, y: 0, width: 600, height: 400)
 
     @Test func miniMapSitsInTheCorner() {
-        let g = LayerGeometry(placement: miniMapPlacement(), in: screen)
+        let g = miniMapPlacement().place(in: screen)
         #expect(g.rect == Rect(x: 480, y: 280, width: 100, height: 100))
         #expect(g.bounds == Rect(x: -500, y: -500, width: 1000, height: 1000))
         #expect(g.toLocal(x: 530, y: 330) == (0, 0))
@@ -130,27 +131,86 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
 
     @Test func defaultFillsTheParentInItsPixels() {
         let parent = Rect(x: 10, y: 20, width: 300, height: 200)
-        let g = LayerGeometry(placement: .fill, in: parent)
+        let g = FillPlacement().place(in: parent)
         #expect(g.rect == parent)
         #expect(g.toLocal(x: 10, y: 20) == (0, 0))
     }
 
     @Test func pinAndAnchorCanDiffer() {
         // Hanging below the parent: the layer's top-center on the parent's bottom-center.
-        let g = LayerGeometry(placement: LayerPlacement(size: .fixed(width: 60, height: 30), pin: .bottomCenter, anchor: .topCenter),
-                              in: screen)
+        let g = AnchoredPlacement(size: .fixed(width: 60, height: 30), pin: .bottomCenter, anchor: .topCenter).place(in: screen)
         #expect(g.rect == Rect(x: 270, y: 400, width: 60, height: 30))
     }
 
     @Test func rectIsWholePixels() {
-        let g = LayerGeometry(placement: LayerPlacement(size: .fixed(width: 101, height: 101), pin: .middleCenter), in: screen)
+        let g = AnchoredPlacement(size: .fixed(width: 101, height: 101), pin: .middleCenter).place(in: screen)
         #expect(g.rect == Rect(x: 250, y: 150, width: 101, height: 101))  // 249.5...350.5 rounds to 250...351: the size is kept
         #expect(g.originX == 250)  // the default origin is the top-left corner
     }
 
     @Test func nonPositiveScaleFallsBackToOne() {
-        let g = LayerGeometry(placement: LayerPlacement(scale: 0), in: screen)
+        let g = AnchoredPlacement(scale: 0).place(in: screen)
         #expect(g.scale == 1)
+    }
+
+    @Test func coordinatesCanBeTurned() {
+        // (0, 0) in the middle, x down and y to the left, 2 pixels per unit.
+        let g = LayerGeometry(rect: Rect(x: 100, y: 0, width: 200, height: 100), transform: Transform2D(a: 0, b: 2, c: -2, d: 0, tx: 200, ty: 50))
+        #expect(g.toLocal(x: 200, y: 90) == (20, 0))
+        #expect(g.toPixels(x: 20, y: 0) == (200, 90))
+        #expect(g.scale == 0.5)
+        #expect(g.bounds == Rect(x: -25, y: -50, width: 50, height: 100))
+        #expect(g.toPixels(g.bounds) == g.rect)
+        guard case .scroll(let s) = g.toLocal(.scroll(ScrollEvent(x: 200, y: 50, dx: 0, dy: 10))) else { return #expect(Bool(false)) }
+        #expect(s.x == 0 && s.y == 0 && s.dx == 5 && s.dy == 0)
+    }
+
+    @Test func aTransformThatCantBeUndoneIsReplaced() {
+        let g = LayerGeometry(rect: Rect(x: 10.4, y: 20, width: .infinity, height: 5), transform: .scale(x: 0, y: 1))
+        #expect(g.rect == Rect(x: 10, y: 20, width: 0, height: 5))
+        #expect(g.toLocal(x: 10, y: 20) == (0, 0))
+    }
+}
+
+/// A layer that places itself: a square at `x`, as high as its parent.
+@Observable @MainActor
+private final class Slab: Layer, LayerPlacement {
+    var x = 0.0
+    var drawing: DrawStrategy { .nothing }
+    var placement: any LayerPlacement { self }
+    func place(in parent: Rect) -> LayerGeometry {
+        LayerGeometry(rect: Rect(x: parent.x + x, y: parent.y, width: parent.height, height: parent.height), origin: .topLeft)
+    }
+}
+
+@MainActor
+@Suite struct ObservedPlacementTests {
+    let router = LayerRouter()
+    init() { router.appSize = Size(width: 600, height: 400) }
+
+    /// Whether `change` is noticed by whoever asked where the layers are, as drawing does.
+    func notices(_ change: () -> Void) -> Bool {
+        let flag = AtomicFlag()
+        withObservationTracking { _ = router.geometries() } onChange: { flag.isSet = true }
+        change()
+        return flag.isSet
+    }
+
+    @Test func aLayerCanPlaceItself() {
+        let slab = Slab()
+        router.add(slab)
+        #expect(notices { slab.x = 50 })
+        #expect(router.geometry(of: slab)?.rect == Rect(x: 50, y: 0, width: 400, height: 400))
+    }
+
+    @Test func changingAPlacementIsNoticed() {
+        var unused: [String] = []
+        let map = StubLayer("map", log: &unused), placement = miniMapPlacement()
+        map.placement = placement
+        router.add(map)
+        #expect(notices { placement.pin = .topLeft })
+        #expect(notices { placement.scale = 2 })
+        #expect(router.geometry(of: map)?.scale == 2)
     }
 }
 
@@ -187,7 +247,8 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
         let (router, _, map) = make()
         var unused: [String] = []
         let pin = StubLayer("pin", log: &unused)
-        pin.placement = LayerPlacement(parent: map, size: .fraction(width: 0.5, height: 0.5), pin: .middleCenter)
+        pin.parentLayer = map
+        pin.placement = AnchoredPlacement(size: .fraction(width: 0.5, height: 0.5), pin: .middleCenter)
         router.add(pin)
         #expect(router.geometry(of: pin)?.rect == Rect(x: 505, y: 305, width: 50, height: 50))
         router.appSize = Size(width: 1000, height: 800)  // the parent moves and grows, and the child with it
@@ -200,8 +261,10 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
         let router = LayerRouter()
         router.appSize = Size(width: 600, height: 400)
         let a = StubLayer("a", log: &unused), b = StubLayer("b", log: &unused)
-        a.placement = LayerPlacement(parent: b, size: .fraction(width: 0.5, height: 0.5))
-        b.placement = LayerPlacement(parent: a, size: .fraction(width: 0.5, height: 0.5))
+        a.parentLayer = b
+        a.placement = AnchoredPlacement(size: .fraction(width: 0.5, height: 0.5))
+        b.parentLayer = a
+        b.placement = AnchoredPlacement(size: .fraction(width: 0.5, height: 0.5))
         let errors = usageErrors {
             router.add(a)
             router.add(b)
@@ -215,7 +278,8 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
         let router = LayerRouter()
         router.appSize = Size(width: 600, height: 400)
         let stranger = StubLayer("stranger", log: &unused), child = StubLayer("child", log: &unused)
-        child.placement = LayerPlacement(parent: stranger, size: .fraction(width: 0.5, height: 0.5))
+        child.parentLayer = stranger
+        child.placement = AnchoredPlacement(size: .fraction(width: 0.5, height: 0.5))
         let errors = usageErrors {
             router.add(child)
             #expect(router.geometry(of: child)?.rect == Rect(x: 0, y: 0, width: 300, height: 200))  // in the app instead
@@ -294,7 +358,8 @@ func miniMapPlacement(parent: (any Layer)? = nil) -> LayerPlacement {
 
     @Test func parentsDontAffectTheOrder() {
         let (router, _, layers) = make([("panel", 1), ("badge", -2)])
-        layers[1].placement = LayerPlacement(parent: layers[0], size: .fixed(width: 10, height: 10))
+        layers[1].parentLayer = layers[0]
+        layers[1].placement = AnchoredPlacement(size: .fixed(width: 10, height: 10))
         #expect(names(router) == ["badge", "app", "panel"])  // the child is placed in its parent but drawn far below it
     }
 }

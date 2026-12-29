@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 final class FocusLayer: PlaceableLayer {
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     var acceptsFocus = true
     var isTextInput = false
     var isApp = false

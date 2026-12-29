@@ -251,9 +251,7 @@ public final class AppLayer<A: AppContent>: Layer, PassDrawing {
     public func textInputArea(in geometry: LayerGeometry) -> Rect? {
         // The router works in the app's own pixels; `geometry` maps them to whatever holds the app.
         guard let area = context.router.textInputArea() else { return nil }
-        let s = geometry.scale
-        return Rect(x: geometry.originX + area.x / s, y: geometry.originY + area.y / s,
-                    width: area.width / s, height: area.height / s)
+        return geometry.toPixels(area)
     }
 
     public func endTextInput() { context.router.focused?.endTextInput() }

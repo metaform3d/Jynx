@@ -41,8 +41,15 @@ public enum InputEvent: Sendable {
     /// The same event in coordinates offset by (`x`, `y`) and then multiplied by `scale`:
     /// a position p becomes (p - origin) * scale. Scroll distances are scaled too.
     public func converted(originX x: Double, originY y: Double, scale: Double = 1) -> InputEvent {
+        mapped(point: { (($0 - x) * scale, ($1 - y) * scale) }, distance: { ($0 * scale, $1 * scale) })
+    }
+
+    /// The same event with its position and scroll distance, if it has them, changed by these.
+    package func mapped(point: (Double, Double) -> (x: Double, y: Double),
+                        distance: (Double, Double) -> (x: Double, y: Double)) -> InputEvent {
         func map(_ p: PointerEvent) -> PointerEvent {
-            PointerEvent(x: (p.x - x) * scale, y: (p.y - y) * scale, button: p.button, isTouch: p.isTouch)
+            let to = point(p.x, p.y)
+            return PointerEvent(x: to.x, y: to.y, button: p.button, isTouch: p.isTouch)
         }
         switch self {
         case .pointerDown(let p): return .pointerDown(map(p))
@@ -50,7 +57,8 @@ public enum InputEvent: Sendable {
         case .pointerMove(let p): return .pointerMove(map(p))
         case .pointerEnter(let p): return .pointerEnter(map(p))
         case .scroll(let s):
-            return .scroll(ScrollEvent(x: (s.x - x) * scale, y: (s.y - y) * scale, dx: s.dx * scale, dy: s.dy * scale))
+            let to = point(s.x, s.y), by = distance(s.dx, s.dy)
+            return .scroll(ScrollEvent(x: to.x, y: to.y, dx: by.x, dy: by.y))
         default: return self
         }
     }

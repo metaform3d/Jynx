@@ -167,7 +167,7 @@ them when they change, and the layer draws them. Each `SpriteInstance` has a `sp
 `info`, a `zIndex`, an `isHidden` flag and the client's `data`, and is found by its `ID`:
 
 ```swift
-let field = SpriteLayer<Int, Drift>(context: context, placement: LayerPlacement(origin: .middleCenter))
+let field = SpriteLayer<Int, Drift>(context: context, placement: AnchoredPlacement(origin: .middleCenter))
 context.addLayer(field)
 field.add(7, sprite: ball, info: SpriteInfo(x: 0, y: 0), zIndex: 2, data: Drift(dx: 30, dy: 0))
 field.update(7) { $0.info.x += $0.data.dx * dt }          // or field[7], field.updateAll, field.remove(7)
@@ -326,7 +326,7 @@ executor (Swift 6.4's experimental `ExecutorFactory`) runs main-actor jobs from 
 Jynx is as forgiving as it can be, but some mistakes stop something expected from happening, and
 they're confusing to track down from their effects:
 - showing a modal layer under a name that was never added, or using one layer both ways;
-- a layer whose `placement.parent` isn't one of the app's layers, or leads back to itself;
+- a layer whose `parentLayer` isn't one of the app's layers, or leads back to itself;
 - two `Persistent` values with one key, or a value that can't be encoded;
 - a `Grid` with no columns, or a `SizeSelector` with no options.
 
@@ -449,11 +449,11 @@ mutating func update(_ time: FrameTime) {
 
 ### Placing layers
 
-A layer covers the whole app by default. Its `placement` (`LayerPlacement`) gives it a rect and
-coordinates of its own instead:
+A layer covers the whole app by default. Its `placement` gives it a rect and coordinates of its own
+instead. The rect is placed in that of its `parentLayer`, or in the app's area (window, page or
+`AppView`) if that is nil. An `AnchoredPlacement` does for most layers:
 
-- **Rect**: `size` and `offset` are worked out from the parent's size: the parent layer's rect,
-  or the app's area (window, page or `AppView`) with no parent. The layer's `anchor` point is put
+- **Rect**: `size` and `offset` are worked out from the parent's size. The layer's `anchor` point is put
   on the parent's `pin` point, then moved by `offset`. Pin, anchor and origin are each one of
   nine points: (top, middle, bottom) x (left, center, right).
 - **Coordinates**: `origin` is where the layer's (0, 0) lies in its rect, and `scale` is layer
@@ -462,7 +462,7 @@ coordinates of its own instead:
 A mini-map in the bottom-right corner of a first-person view, with (0, 0) at its middle:
 
 ```swift
-LayerPlacement(
+AnchoredPlacement(
     size: LayerSize { p in let side = 0.2 * (p.width + p.height) / 2; return Size(width: side, height: side) },
     pin: .bottomRight, offset: LayerOffset(x: -20, y: -20),  // anchor defaults to the pin
     origin: .middleCenter, scale: 10)
@@ -477,6 +477,27 @@ its own that holds whatever scissor rects it sets, but clears still fill the who
 clipped layer shouldn't clear. Layers
 don't clip by default; a `SpriteLayer` does. `context.geometry(of:)` gives any
 layer's geometry, for converting between layers.
+
+Anything else is a `LayerPlacement` of your own: an `@Observable` class with one method, which gets
+the parent's rect and returns the layer's rect and transform. This keeps a 1280 x 720 field as big as
+fits, in the middle:
+
+```swift
+@Observable final class FieldPlacement: LayerPlacement {
+    func place(in parent: Rect) -> LayerGeometry {
+        let scale = max(1280 / parent.width, 720 / parent.height)  // units per pixel
+        return AnchoredPlacement(size: .fixed(width: 1280 / scale, height: 720 / scale),
+                                 pin: .middleCenter, scale: scale).place(in: parent)
+    }
+}
+```
+
+- `LayerGeometry(rect:origin:scale:)` makes the result directly, and `LayerGeometry(rect:transform:)`
+  takes any `Transform2D`, so a layer's coordinates can also be turned (its rect stays upright).
+- Placements are objects, and observed: changing a property of one, or anything `@Observable` that
+  `place` reads, draws a frame with the layer in its new place. Keep a reference to an
+  `AnchoredPlacement` to move its layer.
+- A layer can be its own placement: conform to `LayerPlacement` too, and return `self` from `placement`.
 
 ### How a layer draws
 
@@ -518,7 +539,7 @@ context.addLayer(panel)
   a negative one draws under the root. A sublayer at `zIndex` 100 still draws under an app
   layer at 6.
 - **Place:** the group's `placement` is the root's. Sublayers are placed in the root's rect, or
-  in a sibling or the root with `placement.parent`.
+  in a sibling or the root with `parentLayer`.
 - **Input:** a point belongs to the group where the root or a sublayer takes it, within the
   root's rect. Inside the group, routing works as among the app's layers: the top member that
   takes the pointer gets it, a click focuses a member, and keys go to the focused member, then

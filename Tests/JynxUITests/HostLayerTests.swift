@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 final class RecordingLayer: PlaceableLayer {
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     var log: [String] = []
     var acceptsFocus: Bool { true }
     var drawing: DrawStrategy { .nothing }
@@ -118,7 +118,7 @@ final class Current {
 
 @MainActor
 private final class DropLayer: PlaceableLayer, FileDropTarget {
-    var placement = LayerPlacement.fill
+    var placement: any LayerPlacement = FillPlacement()
     var drawing: DrawStrategy { .nothing }
     var droppableFiles: [FileType] { [.any] }
     func filesDropped(_ files: [DroppedFile], at drag: FileDrag) {}

@@ -13,7 +13,7 @@ import JynxGPU
 ///     context.addLayer(map)
 ///
 /// - Place: the group's `placement` is the root's, and its coordinates are the root's.
-///   Sublayers are placed in the root's rect (or in a sibling, with `placement.parent`).
+///   Sublayers are placed in the root's rect (or in a sibling: their `parentLayer`).
 /// - Input: a point is the group's if the root or a sublayer takes it there, within the root's
 ///   rect; inside the group it goes to the top one that does, as among the app's layers.
 ///   Keys go to the group's focused member, then down through the others, as in the app.
@@ -78,7 +78,8 @@ public final class GroupLayer: Layer {
 
     // MARK: Layer
 
-    public var placement: LayerPlacement { root.placement }
+    public var placement: any LayerPlacement { root.placement }
+    public var parentLayer: (any Layer)? { root.parentLayer }
 
     public var acceptsFocus: Bool { stack.all.contains { $0.acceptsFocus } }
 

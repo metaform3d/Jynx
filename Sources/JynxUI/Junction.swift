@@ -310,7 +310,7 @@ final class Junction {
             scroll.maxOffset = max(0, (children.first?.rect.height ?? 0) - rect.height)
         }
         if isShown, let layer = host?.layer {
-            layer.placement = LayerPlacement(
+            layer.placement = AnchoredPlacement(
                 size: .fixed(width: rect.width * scale, height: rect.height * scale),
                 offset: LayerOffset(x: rect.x * scale - origin.x, y: rect.y * scale - origin.y),
                 scale: 1 / scale)

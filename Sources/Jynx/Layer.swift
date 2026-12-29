@@ -29,10 +29,15 @@ import JynxGPU
 ///   top layer is focused. Focus changes arrive as `focusGained` / `focusLost`.
 @MainActor
 public protocol Layer: AnyObject, Drawing {
-    /// Where the layer is and what its coordinates are. Read for every event and frame, so a
-    /// change applies from the next one; changes to `@Observable` state that it reads, in its
-    /// size or offset, draw a new frame. After changing a stored placement, request a frame.
-    var placement: LayerPlacement { get }
+    /// Where the layer is and what its coordinates are: `FillPlacement` by default, an
+    /// `AnchoredPlacement`, one of your own, or the layer itself if it is a `LayerPlacement`. Used for every
+    /// event and frame. Changes to the placement, and to other `@Observable` state that it reads, draw
+    /// a new frame. After replacing it by another in a layer that isn't `@Observable`, request a frame.
+    var placement: any LayerPlacement { get }
+    /// The layer whose rect this one is placed in, one of the same app's (or of the same `GroupLayer`).
+    /// Nil, the default, is the app's whole area (or the group's root). Only its rect counts: its
+    /// coordinates don't affect this layer, nor does it affect the order. Keep it in a weak property.
+    var parentLayer: (any Layer)? { get }
     /// Where the layer is in the stack: higher draws on top. The app is at 0, so layers at
     /// 0 or above draw over it (in the order added), and negative ones under it (then the
     /// app's drawing must keep what is already in the frame: no clearing).
@@ -71,7 +76,8 @@ public protocol Layer: AnyObject, Drawing {
 }
 
 extension Layer {
-    public var placement: LayerPlacement { .fill }
+    public var placement: any LayerPlacement { FillPlacement() }
+    public var parentLayer: (any Layer)? { nil }
     public var zIndex: Double { 0 }
     public var clipsToRect: Bool { false }
     public func hitTest(x: Double, y: Double) -> Bool { true }
@@ -317,22 +323,21 @@ class LayerStack {
         if let base { result[ObjectIdentifier(base)] = baseGeometry }
         func resolve(_ layer: any Layer, depth: Int) -> LayerGeometry {
             if let known = result[ObjectIdentifier(layer)] { return known }
-            let placement = layer.placement
             var parentRect = area
             // A parent outside this stack counts as none; the depth limit ends parent cycles.
-            if let parent = placement.parent {
+            if let parent = layer.parentLayer {
                 if parent === layer || depth >= 32 {
-                    clientAPIUsageError("a layer's placement.parent leads back to itself; it's placed without one instead")
+                    clientAPIUsageError("a layer's parentLayer leads back to itself; it's placed without one instead")
                 } else if parent === base {
                     parentRect = baseGeometry.rect
                 } else if members.contains(where: { $0 === parent }) {
                     parentRect = resolve(parent, depth: depth + 1).rect
                 } else {
-                    clientAPIUsageError("a layer's placement.parent isn't in the same stack of layers (the app's, or "
+                    clientAPIUsageError("a layer's parentLayer isn't in the same stack of layers (the app's, or "
                                         + "the same GroupLayer); it's placed without one instead")
                 }
             }
-            let geometry = LayerGeometry(placement: placement, in: parentRect)
+            let geometry = layer.placement.place(in: parentRect)
             result[ObjectIdentifier(layer)] = geometry
             return geometry
         }
