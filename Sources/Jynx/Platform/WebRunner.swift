@@ -254,7 +254,7 @@ final class WebLoop<A: App> {
         listen(JSObject.global.document.object!, "visibilitychange") { [self] _ in
             SavedState.saveAll()
             frames.framesWereInterrupted()
-            if JSObject.global.document.hidden.boolean == true { leavePage() }
+            if JSObject.global.document.hidden.boolean == true { leavePage() } else { UserStore.syncAll() }
         }
 
         let resized = JSClosure { [self] args in

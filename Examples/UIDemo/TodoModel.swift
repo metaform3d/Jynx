@@ -49,12 +49,19 @@ struct SavedTodos: Codable {
 
 @Observable @MainActor
 final class TodoModel {
+    /// Lets the user keep the list in their own Google Drive or iCloud (in the browser).
+    let userStore: UserStore
     /// Loaded from the last run (~/.local/share/jynx-ui/todo.json natively, localStorage in the
     /// browser), and saved again whenever it changes.
-    let saved = Persistent("todo", default: SavedTodos.starter)
+    let saved: Persistent<SavedTodos>
     var draft = ""  // not saved
     /// Asking before finished tasks are deleted.
     var isConfirming = false
+
+    init() {
+        userStore = UserStore(services: demoServices)
+        saved = Persistent("todo", store: userStore, default: SavedTodos.starter)
+    }
 
     func addDraft() {
         guard canAdd else { return }
@@ -81,6 +88,8 @@ extension TodoModel {
     var canAdd: Bool { !trimmedDraft.isEmpty }
     var count: String { "\(remaining) left" }
     var progress: Double { saved.tasks.isEmpty ? 0 : Double(finished) / Double(saved.tasks.count) }
+    var hasServices: Bool { !userStore.services.isEmpty }
+    var storageTitle: String { userStore.needsAttention ? "Storage (!)" : "Storage…" }
     var isAllDone: Bool { remaining == 0 }
     var canClear: Bool { finished > 0 && !isConfirming }
     var isAskingToClear: Bool { isConfirming && finished > 0 }

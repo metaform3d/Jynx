@@ -201,6 +201,16 @@ public final class LocalStorageStateStore: StateStore {
 }
 #endif
 
+/// A `Persistent` of any type.
+@MainActor
+protocol StoredValue: AnyObject {
+    var key: String { get }
+    /// Writes now if there is a change.
+    func save()
+    /// The store has another text for it now.
+    func reload()
+}
+
 /// A `Codable` value that's loaded when created and saved whenever it changes, under `key` in
 /// `SavedState.store`. It's `@Observable`: UI and drawing that read it update when it changes.
 ///
@@ -223,12 +233,13 @@ public final class LocalStorageStateStore: StateStore {
 /// default and the old text is kept under `<key>.unreadable`. Give new properties defaults
 /// in a hand-written `init(from:)` (`decodeIfPresent`) to keep old saves readable.
 @MainActor @dynamicMemberLookup
-public final class Persistent<Value: Codable>: Observable {
+public final class Persistent<Value: Codable>: Observable, StoredValue {
     public let key: String
     public let store: any StateStore
     private let makeDefault: () -> Value
     private let registrar = ObservationRegistrar()
     private var stored: Value
+    /// The value as text when it was last loaded or saved.
     private var savedText: String?
     private var saveScheduled = false
     /// Set when watching the value for changes; cleared once a change is seen.
@@ -262,21 +273,18 @@ public final class Persistent<Value: Codable>: Observable {
                                 + "the other's saves; give each its own key, or share one Persistent")
         }
         var loaded: Value?
-        var text = self.store.read(key)
-        if let saved = text {
+        if let saved = self.store.read(key) {
             do {
                 loaded = try JSON.decode(Value.self, from: saved)
             } catch {
                 print("Jynx: saved state \"\(key)\" couldn't be read (\(error)); starting from the default")
                 try? self.store.write(saved, for: key + ".unreadable")
-                text = nil
             }
         }
         stored = loaded ?? makeDefault()
         SavedState.live = SavedState.live.filter { $0.value.object != nil }
         SavedState.live[liveKey] = SavedState.WeakObject(object: self)
-        let encoded = encodeWatching()
-        savedText = text == nil ? nil : encoded  // nothing saved yet: the first change writes
+        savedText = encodeWatching()  // a default isn't written until it changes
     }
 
     /// Back to the default value (saved like any change).
@@ -297,6 +305,24 @@ public final class Persistent<Value: Codable>: Observable {
             lastError = error
             print("Jynx: couldn't save \"\(key)\": \(error)")
         }
+    }
+
+    /// Takes over what the store has now. Text that can't be decoded is put aside, as when starting,
+    /// and the value stays as it is.
+    func reload() {
+        var new: Value?
+        if let text = store.read(key) {
+            do {
+                new = try JSON.decode(Value.self, from: text)
+            } catch {
+                print("Jynx: the new saved state \"\(key)\" couldn't be read (\(error)); keeping the value there is")
+                try? store.write(text, for: key + ".unreadable")
+                lastError = error
+                return
+            }
+        }
+        value = new ?? makeDefault()
+        savedText = encodeWatching()
     }
 
     /// Encodes the value, tracking everything encoding reads so the next change schedules a save.

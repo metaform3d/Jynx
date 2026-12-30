@@ -26,6 +26,13 @@ package func awaitPromise(_ value: JSValue) async throws -> JSValue {
     return try await resolve(SingleThreaded(value: promise)).value
 }
 
+/// The same on the main actor, also for a promise from a library that has its own kind.
+@MainActor
+package func awaitThenable(_ value: JSValue) async throws -> JSValue {
+    guard let promise = JSObject.global.Promise.function!.resolve!(value).object.flatMap(JSPromise.init) else { return value }
+    return try await resolve(SingleThreaded(value: promise)).value
+}
+
 private func resolve(_ promise: SingleThreaded<JSPromise>) async throws -> SingleThreaded<JSValue> {
     SingleThreaded(value: try await promise.value.value)
 }

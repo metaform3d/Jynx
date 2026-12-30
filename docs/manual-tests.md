@@ -33,6 +33,14 @@ Serve with `jynx host -b <demo>`.
 	- couldn't figure out how
 - [ ] Drag a row well to the side of the list and let go: the line disappears, and the row stays where it was
 
+These need your own IDs in Examples/UIDemo/Services.swift (see "Keeping data in the user's account" in the README):
+
+- [ ] Storage > Google Drive, and sign in with a real account: the dialog says "In Google Drive, and up to date."
+- [ ] With the list in Google Drive, move to Google Drive in another browser too, and choose Google Drive's list if asked: both show the same list
+- [ ] An hour after signing in to Google, change a task: the button says "Storage (!)", and signing in from there takes no more than choosing the account
+- [ ] Storage > iCloud, and sign in with a real account: the dialog says "In iCloud, and up to date."
+- [ ] In Safari, Storage > iCloud: Apple's window opens, and isn't blocked as a pop-up
+
 ### SpriteDemo
 
 - [ ] In a browser with WebGPU (the console says `drawing with WebGPU`), press Escape: the demo behind the menu is smoothly blurred

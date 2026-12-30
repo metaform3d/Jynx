@@ -366,6 +366,59 @@ settings.reset()                                             // back to the defa
 - `SavedState.store` is a `StateStore`; replace it (with `MemoryStateStore()` in tests, say)
   before making any `Persistent`, or pass `store:` to one.
 
+### Keeping data in the user's account
+
+localStorage belongs to one browser and is lost when its data is cleared. A `UserStore` is a store the
+user can choose to keep in their own Google Drive or iCloud, for data that matters to them. Leave
+settings of the device, such as window sizes, in the ordinary store.
+
+```swift
+let userStore = UserStore(services: [
+    .google(clientID: "....apps.googleusercontent.com"),
+    .iCloud(container: "iCloud.com.example.app", apiToken: "...", environment: .production),
+])
+let tasks = Persistent("tasks", store: userStore, default: Tasks())
+
+context.showUserStoreDialog(userStore)  // in JynxUI: where the user chooses, signs in, and moves back
+```
+
+It starts in the ordinary store under the same keys, so values saved before an app used `UserStore` carry
+over. The services work only in the browser; natively it stays the ordinary store. `UIDemo` uses it once
+[Services.swift](Examples/UIDemo/Services.swift) has IDs.
+
+- **The app always works with the copy on the device**, so it starts at once and works offline. Changes are
+  sent about 2 seconds later, and news is fetched after signing in and on returning to the page. A value
+  changed by another device changes by itself, like any change to a `Persistent`.
+- **Signing in** happens in Google's or Apple's window. The app gets a token that reaches only its own hidden
+  data, not the user's files, and keeps it until the tab is closed. Google's lasts an hour, and renewing it takes a
+  click. Show something that opens the dialog while `userStore.needsAttention`; changes wait on the device.
+- **Conflicts**: if a value was changed on both sides, the user picks one in the dialog. The other stays on the
+  device under `<key>.replaced`. Nothing is merged inside a value, so use several keys for separate things.
+- **Moving** takes everything along. The copy in the old service stays until the user presses "Delete that copy",
+  because their other devices may still use it.
+- **Limits**: iCloud takes up to 1 MB in all. Google's and Apple's scripts load only when the dialog is opened, or
+  when the service is in use.
+- **Without the dialog**: `prepare()`, then `use(_:)` from a click, `resolve(keeping:)`, `deleteLeftover()`, and
+  `place`, `status` and `notice`, which are observable.
+
+**Setting up Google**, in the [Cloud console](https://console.cloud.google.com/):
+
+1. Make a project and enable the Google Drive API.
+2. Set up the consent screen for external users, with the scope `.../auth/drive.appdata`. While it is in
+   testing, only the test users you list can sign in.
+3. Make an OAuth client ID of type "Web application". Under "Authorized JavaScript origins" list every
+   address the app is served from, including `http://localhost:8080` and `http://localhost` for `jynx host`.
+
+**Setting up iCloud**, in the [CloudKit console](https://icloud.developer.apple.com/) (needs an Apple Developer account):
+
+1. Make a container for the app.
+2. In its development schema, add a record type `JynxUserStore` with a field `text` of type String. Deploy the
+   schema to production before using `environment: .production`.
+3. Make an API token for each environment, with sign-in by "Post Message", and allow the addresses the app is served from.
+
+The client ID and API token aren't secret: anyone can read them in the page. The lists of
+allowed addresses are what stops other sites from using them.
+
 ### Dates
 
 `LocalDate.today()` gives today's year, month (1...12) and day in the user's time zone, without

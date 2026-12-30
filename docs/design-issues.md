@@ -144,6 +144,24 @@ with a version tag (`from: "0.1.0"`, not `branch:`). Keep their version ranges c
 For local work across packages after that, use `swift package edit CommonCore --path ../CommonCore`
 instead of path dependencies, because path and URL references to the same package conflict.
 
+### `UserStore` needs a click every hour with Google
+
+*Raised 2026-12-29, when adding it.*
+
+Google gives a page without a server a token for an hour, and no way to renew it without a click.
+Until then changes wait on the device, and `needsAttention` is true.
+
+**Options:** leave it so, or have a small server keep a refresh token for each user. The server
+would hold the keys to users' data, which has to be done safely, and web builds would no longer be only static files.
+
+### `UserStore` doesn't merge changes inside a value
+
+*Raised 2026-12-29.*
+
+If a list of tasks is changed on two devices before they are brought up to date, the user has to choose one of the
+two. Apps could give a `Persistent` a function that merges two versions of its value (and the last one both had),
+which would also mean keeping the text of that last version, not only its hash.
+
 ## Resolved
 
 ### Building on LCommon

@@ -46,6 +46,7 @@ struct UIDemo: App {
                 .toggle(\.saved.hideDone, look: .switch),
                 .text("Hide finished"),
                 .hSpacer(),
+                .button(\.storageTitle, .secondary) { context.showUserStoreDialog($0.userStore, theme: $0.theme) }.show(\.hasServices),
                 .button("Clear finished", .secondary) { $0.isConfirming = true }.enable(\.canClear),
             ]),
             .hStack(.settings, [
