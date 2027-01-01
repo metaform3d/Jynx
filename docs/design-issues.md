@@ -144,6 +144,38 @@ with a version tag (`from: "0.1.0"`, not `branch:`). Keep their version ranges c
 For local work across packages after that, use `swift package edit CommonCore --path ../CommonCore`
 instead of path dependencies, because path and URL references to the same package conflict.
 
+### No way to package a native app for another Linux machine
+
+*Raised 2027-01-01. To revisit when an app needs to be shipped.*
+
+**Today:** `jynx install` only writes a `.desktop` file that points into `.build/`. Release builds also need the
+Swift runtime from the toolchain and wgpu-native from `Vendor/`, by absolute paths.
+
+**Approach:** a `jynx deb` command, with no changes to the library. Executables already look for shared libraries in
+their own folder (`$ORIGIN`), and for assets in `assets` next to them, even when started through a symlink.
+
+1. Build with `swift build -c release --static-swift-stdlib`, and strip the program.
+2. Put the program, `libwgpu_native.so` and `assets/` in `/usr/lib/<app>/`, with a symlink in `/usr/bin`, a `.desktop`
+   file (sharing code with `jynx install`) and the icon in `/usr/share/icons/hicolor/512x512/apps/`.
+3. Get the dependencies from `dpkg-shlibdeps`, and add `libvulkan1` and `mesa-vulkan-drivers` by hand: wgpu-native loads
+   Vulkan at runtime, so the tool can't see it.
+4. Build the package with `dpkg-deb --root-owner-group --build`.
+
+A trial package of SpriteDemo was 5.5 MB, and found its own copy of wgpu-native when unpacked. It has not been
+installed, launched or tried on another machine.
+
+**Caveats:**
+
+- **The build machine sets the oldest system supported.** Built on Ubuntu 26.04, the package needs glibc 2.43, because
+  maths functions such as `sqrtf` link to their newest versions. Supporting older systems means building in a container
+  of the oldest one.
+- **SDL3 isn't packaged everywhere.** Ubuntu 24.04 doesn't have it, so supporting that means bundling SDL3 too.
+- **One processor per package.** ARM needs its own build, and its own wgpu-native.
+- **Licences:** the package should include the notices for wgpu-native, the font and the other bundled code.
+
+**Undecided:** which systems to support, and where an app's version, maintainer and description come from (perhaps a
+comment in Package.swift, like `// vercel:`).
+
 ## Resolved
 
 ### Building on LCommon
