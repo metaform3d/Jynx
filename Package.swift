@@ -15,6 +15,7 @@ let package = Package(
     products: [
         .library(name: "Jynx", targets: ["Jynx"]),
         .library(name: "JynxUI", targets: ["JynxUI"]),
+        .library(name: "JynxNet", targets: ["JynxNet"]),
         .plugin(name: "JynxShaders", targets: ["JynxShaders"]),
         .executable(name: "HelloTriangle", targets: ["HelloTriangle"]),
         .executable(name: "SpinningCube", targets: ["SpinningCube"]),
@@ -98,6 +99,32 @@ let package = Package(
                 .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: wasiOnly),
             ],
             plugins: ["JynxShaders"]
+        ),
+
+        // libcurl, with what Swift can't call in it. (apt: libcurl4-openssl-dev)
+        .target(name: "CJynxCurl", linkerSettings: [.linkedLibrary("curl", .when(platforms: [.linux]))]),
+
+        // Requests to web servers: libcurl natively, `fetch` in the browser. Not part of Jynx, so that
+        // only apps that use it need libcurl.
+        .target(
+            name: "JynxNet",
+            dependencies: [
+                "JynxCore",
+                .target(name: "CJynxCurl", condition: linuxOnly),
+                .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: wasiOnly),
+                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: wasiOnly),
+            ]
+        ),
+        .testTarget(name: "JynxNetTests", dependencies: ["JynxNet"]),
+        // What needs a server, for native and web. Run by Scripts/check-network.
+        .executableTarget(
+            name: "NetworkCheck",
+            dependencies: [
+                "JynxNet",
+                .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: wasiOnly),
+                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: wasiOnly),
+            ],
+            path: "Tests/NetworkCheck"
         ),
 
         // UI: layouts of controls and text, driven by @Observable models. See its DESIGN.md.

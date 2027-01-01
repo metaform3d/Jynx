@@ -239,6 +239,26 @@
             "target": "CalendarDemo",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release CalendarDemo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Debug NetworkCheck",
+            "target": "NetworkCheck",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug NetworkCheck"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Jynx}",
+            "name": "Release NetworkCheck",
+            "target": "NetworkCheck",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release NetworkCheck"
         }
     ]
 }

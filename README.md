@@ -12,6 +12,8 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 | `Sources/JynxUI` | User interfaces, on top of `Jynx`: `Layout`, `UIElement`, controls, lists, style sheets, dialogs. Driven by `@Observable` models. |
 | `Sources/Jynx2D` | Immediate-mode 2D: `Canvas` (shapes, paths, images, sprites, text), `Sprite`, `Image` (PNG/JPEG decoding), `Font`, `Path`, `Transform2D`. |
 | `Sources/JynxAudio` | Sound: `Audio` (output), `Sound` (decoded files, samples), `Tone`, `SoundPlayer`, `AudioGroup`, `Envelope` (ADSR). Natively SDL3 audio with a Swift `Mixer`; in the browser, Web Audio nodes. |
+| `Sources/JynxNet` | Requests to web servers: `Network`, `Request`, `Response`. libcurl natively, `fetch` in the browser. A product of its own, not part of `Jynx`. |
+| `Sources/CJynxCurl` | libcurl, and wrappers for the calls that Swift can't make. |
 | `Sources/CJynxAudio` | stb_vorbis v1.25 (public domain / MIT): Ogg Vorbis decoding, native builds only. |
 | `Sources/CJynxText` | stb_truetype (public domain) and the built-in font: Noto Sans, subset, SIL OFL 1.1 (`OFL.txt`). |
 | `Sources/CJynxImage` | stb_image v2.34 (public domain / MIT), PNG and JPEG only. |
@@ -19,7 +21,7 @@ browser (WebAssembly; WebGPU when available, otherwise WebGL2) from the same sou
 | `Sources/Jynx` | `App` protocol, layers and input routing (`Layer`, `AppView`), and the run loops: `Platform/SDLRunner.swift` (native), `Platform/WebRunner.swift` (browser), `Platform/SDLMainExecutor.swift` (main-actor tasks natively). |
 | `Sources/CWGPU`, `Sources/CSDL3` | C module maps for wgpu-native and SDL3. |
 | `Examples/` | `HelloTriangle`, `SpinningCube` (continuous, 3D, depth, text overlay), `ClickCounter` (on demand, input, animation, async), `CanvasDemo` (2D drawing and text), `UIDemo` (a to-do list), `ControlsDemo`, `ListDemo`, `CalendarDemo` (smaller UIs), `AppViewDemo` (apps embedded in an adaptive UI), `SpriteDemo` (a sprite sheet loaded from `Assets/`, and a `SpriteLayer`), `AudioDemo` (music and effects from `Assets/`, groups, a keyboard synth with an ADSR envelope). |
-| `Tests/` | Unit tests (`swift test`). |
+| `Tests/` | Unit tests (`swift test`), and `NetworkCheck`, which `Scripts/check-network` runs. |
 | `Web/index.html` | Page template for browser builds. |
 | `Scripts/jynx` | The `jynx` command: builds, runs, serves and deploys the apps of any package that uses Jynx. |
 
@@ -29,7 +31,7 @@ Jynx depends on [CommonCore](../CommonCore), a sister package shared with LCommo
 check it out next to Jynx (`../CommonCore`).
 
 ```bash
-sudo apt install libsdl3-dev binaryen brotli
+sudo apt install libsdl3-dev libcurl4-openssl-dev binaryen brotli
 ln -s "$PWD/Scripts/jynx" ~/.local/bin/jynx    # puts the jynx command on your PATH
 jynx setup                     # pinned wgpu-native into Vendor/ (checksum-verified)
 # naga (WGSL -> GLSL for WebGL2), version matched to wgpu-native 29; needs Rust (rustup.rs):
@@ -733,6 +735,39 @@ select a range. A finger scrolls what it is moved on.
 
 `UIDemo` has most of this. `ControlsDemo` is a short one with layouts in layouts, `ListDemo` has lists,
 `CalendarDemo` has hand-drawn buttons and dialogs. [DESIGN.md](Sources/JynxUI/DESIGN.md) says how it works and why.
+
+## Network
+
+`JynxNet` is a library of its own: add the product to your target and `import JynxNet`. It sends requests
+to web servers, and is the same natively and in the browser.
+
+```swift
+var request = Request(.post, "https://example.com/scores", query: ["game": "swp"])
+request.headers["Authorization"] = "Bearer \(token)"
+try request.setJSON(score)                       // or setForm(["name": "value"]), or body = bytes
+
+let response = try await Network.send(request)   // Request("https://...") alone is a GET
+guard response.isOK else { return model.show("The server said \(response.status)") }
+let ranking: Ranking = try response.json()       // or text, body, header("ETag")
+```
+
+- **Errors:** an answer such as 404 is a `Response` like any other. `send` throws a `NetworkError` only if there
+  is no whole answer: `unreachable`, `timedOut`, `tooLarge`, or a URL or header that can't be sent.
+- **Limits:** `timeout` is for the whole request, 30 s unless set. `maxResponseSize` is 64 MB unless set: bodies
+  are kept in memory. Cancelling the task stops the request.
+- **Redirects** are followed, and compressed bodies unpacked. There are no cookies and no cache.
+- **Tests** can answer without a network, by setting `Network.transport` to a `Transport` of their own.
+
+What a browser doesn't allow:
+
+- Reading answers from another site, unless it allows that (CORS). Such a request works natively and is
+  `unreachable` in the browser, which doesn't say why. The browser's console does.
+- Setting some headers, such as `User-Agent` and `Cookie`. From another site, most headers of an answer
+  are hidden, unless it lists them in `Access-Control-Expose-Headers`.
+- Calling `http://` addresses from an `https://` page, other than on the same computer.
+
+`Scripts/check-network` checks it against a server of its own, natively and in headless Chrome
+(`check-network native` or `web` for one of them).
 
 ## Native
 
